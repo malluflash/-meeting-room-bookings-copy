@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Check if the user is authenticated and has a laundryheap.com email
+    function isLaundryheapUser() {
+      return request.auth != null && 
+             request.auth.token.email.matches('.*@laundryheap.com$');
+    }
+    
+    // Allow read access to room data for authenticated users
+    match /rooms/{roomId} {
+      allow read: if isLaundryheapUser();
+      allow write: if false; // Only admins should modify rooms (via Firebase console)
+    }
+    
+    // Allow users to read all bookings but only create/delete their own
+    match /bookings/{bookingId} {
+      allow read: if isLaundryheapUser();
+      allow create: if isLaundryheapUser() && 
+                     request.resource.data.userId == request.auth.uid &&
+                     request.resource.data.userEmail == request.auth.token.email;
+      allow delete: if isLaundryheapUser() && 
+                     resource.data.userId == request.auth.uid;
+    }
+    
+    // User profiles
+    match /users/{userId} {
+      allow read: if isLaundryheapUser();
+      allow write: if isLaundryheapUser() && userId == request.auth.uid;
+    }
+  }
+}

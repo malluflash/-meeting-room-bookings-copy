@@ -1,0 +1,297 @@
+:root {
+  --primary-color: #0091ff; /* Laundryheap blue */
+  --primary-light: #33a6ff;
+  --primary-dark: #0070cc;
+  --accent-color: #ffcc00; /* Yellow accent */
+  --text-color: #333333;
+  --text-light: #666666;
+  --background-color: #f5f5f5;
+  --white: #ffffff;
+  --error: #ff3b30;
+  --success: #34c759;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--background-color);
+  color: var(--text-color);
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  outline: none;
+  border-radius: 4px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.primary-btn {
+  background-color: var(--primary-color);
+  color: var(--white);
+  padding: 10px 20px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.primary-btn:disabled {
+  background-color: #cccccc;
+  cursor: not-allowed;
+}
+
+.primary-btn:hover {
+  background-color: var(--primary-dark);
+}
+
+.secondary-btn {
+  background-color: var(--white);
+  color: var(--primary-color);
+  border: 1px solid var(--primary-color);
+  padding: 10px 20px;
+}
+
+.secondary-btn:hover {
+  background-color: rgba(0, 145, 255, 0.1);
+}
+
+.danger-btn {
+  background-color: var(--error);
+  color: var(--white);
+  padding: 8px 16px;
+}
+
+.danger-btn:hover {
+  background-color: #e60000;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.header {
+  background-color: var(--primary-color);
+  color: var(--white);
+  padding: 1rem 0;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+
+.logo img {
+  height: 40px;
+  margin-right: 8px;
+}
+
+.nav-links {
+  display: flex;
+  gap: 24px;
+}
+
+.nav-link {
+  color: var(--white);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.nav-link:hover {
+  text-decoration: underline;
+}
+
+/* Form styles */
+.form-group {
+  margin-bottom: 16px;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+.form-input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 16px;
+}
+
+.form-input:focus {
+  border-color: var(--primary-color);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 145, 255, 0.2);
+}
+
+/* Room booking styles */
+.booking-container {
+  background-color: var(--white);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  padding: 24px;
+  margin-top: 24px;
+  margin-bottom: 24px;
+}
+
+.booking-header {
+  margin-bottom: 24px;
+}
+
+.booking-header h1 {
+  font-size: 24px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.booking-header p {
+  color: var(--text-light);
+  font-size: 16px;
+}
+
+.room-grid {
+  display: flex;
+  flex-direction: column;
+  margin-top: 24px;
+}
+
+.room-card {
+  background-color: var(--white);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.room-image {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+}
+
+.room-details {
+  padding: 16px;
+}
+
+.room-name {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.room-location {
+  color: var(--text-light);
+  margin-bottom: 12px;
+}
+
+.room-features {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+/* Timetable styles */
+.timetable {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 16px;
+}
+
+.time-slots {
+  display: flex;
+  border-top: 1px solid #eee;
+  border-bottom: 1px solid #eee;
+}
+
+.time-slot {
+  width: 60px;
+  padding: 8px;
+  text-align: center;
+  font-size: 14px;
+  border-right: 1px solid #eee;
+}
+
+.time-slot:first-child {
+  border-left: 1px solid #eee;
+}
+
+.booking-slot {
+  height: 40px;
+  border-radius: 4px;
+  margin: 4px;
+  cursor: pointer;
+}
+
+.booking-slot-available {
+  background-color: #e6f7ff;
+  border: 1px dashed var(--primary-color);
+}
+
+.booking-slot-booked {
+  background-color: #ffe6e6;
+  border: 1px solid var(--error);
+}
+
+.booking-slot-selected {
+  background-color: #e6ffe6;
+  border: 1px solid var(--success);
+}
+
+/* Auth styles */
+.auth-container {
+  max-width: 400px;
+  margin: 80px auto;
+  padding: 32px;
+  background-color: var(--white);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.auth-title {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.auth-button {
+  width: 100%;
+  padding: 12px;
+  font-size: 16px;
+  margin-top: 16px;
+}
+
+/* Add slideDown animation for the logo */
+@keyframes slideDown {
+  0% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+} 

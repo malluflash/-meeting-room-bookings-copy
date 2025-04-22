@@ -1,0 +1,284 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext.jsx';
+import BookingItem from '../components/BookingItem.jsx';
+import { db, cancelBooking } from '../services/firebase';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+
+// Helper function to get current date in IST
+const getCurrentDateIST = () => {
+  // IST is UTC+5:30
+  const now = new Date();
+  // Create date with the timezone offset for IST (5.5 hours ahead of UTC)
+  const istOffset = 5.5 * 60 * 60 * 1000; // 5.5 hours in milliseconds
+  const utcTime = now.getTime() + (now.getTimezoneOffset() * 60 * 1000);
+  return new Date(utcTime + istOffset);
+};
+
+// Check if a booking can be cancelled (before start time)
+const canCancelBooking = (booking) => {
+  const currentDateTime = getCurrentDateIST();
+  const bookingDate = new Date(booking.date);
+  
+  // Set booking date hours and minutes from the startTime
+  const [hours, minutes] = booking.startTime.split(':').map(Number);
+  bookingDate.setHours(hours, minutes, 0, 0);
+  
+  // Return true if current time is before booking start time
+  return currentDateTime < bookingDate;
+};
+
+const MyBookings = () => {
+  const { currentUser } = useAuth();
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [cancelSuccess, setCancelSuccess] = useState(false);
+  const [currentTimeIST, setCurrentTimeIST] = useState(getCurrentDateIST());
+
+  // Update current time every minute
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      setCurrentTimeIST(getCurrentDateIST());
+    }, 60000); // 60000 ms = 1 minute
+    
+    return () => clearInterval(intervalId);
+  }, []);
+
+  // Load bookings whenever they might change
+  useEffect(() => {
+    const fetchUserBookings = async () => {
+      if (!currentUser) {
+        console.log("No current user, skipping fetch");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        console.log("Fetching bookings for user:", currentUser.uid, currentUser.email);
+        
+        // First try to fetch all bookings to see if there are any issues
+        const bookingsCollection = collection(db, 'bookings');
+        const allBookingsQuery = query(bookingsCollection);
+        const allBookingsSnapshot = await getDocs(allBookingsQuery);
+        
+        console.log("Total bookings in database:", allBookingsSnapshot.size);
+        
+        // Check if any bookings are malformed (missing userId or other required fields)
+        let hasMalformedBookings = false;
+        const allBookings = allBookingsSnapshot.docs.map(doc => {
+          const data = doc.data();
+          if (!data.userId) {
+            console.warn("Found booking without userId:", doc.id, data);
+            hasMalformedBookings = true;
+          }
+          return { id: doc.id, ...data };
+        });
+        
+        // Get user's bookings by filtering in memory if there are issues
+        let userBookings;
+        if (hasMalformedBookings) {
+          console.log("Using client-side filtering due to malformed bookings");
+          userBookings = allBookings.filter(booking => booking.userId === currentUser.uid);
+        } else {
+          // Use Firestore query for filtering (more efficient)
+          console.log("Using Firestore query for user bookings");
+          const userBookingsQuery = query(
+            bookingsCollection,
+            where('userId', '==', currentUser.uid)
+          );
+          
+          const bookingsSnapshot = await getDocs(userBookingsQuery);
+          userBookings = bookingsSnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+          }));
+        }
+        
+        console.log("Found user bookings:", userBookings.length);
+        
+        // Filter out past bookings
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const todayStr = today.toISOString().split('T')[0];
+        
+        const upcomingBookings = userBookings.filter(booking => {
+          if (!booking.date) {
+            console.warn("Booking missing date field:", booking);
+            return false;
+          }
+          return booking.date >= todayStr;
+        });
+        
+        console.log("Upcoming bookings:", upcomingBookings.length);
+        
+        // Add cancellation status to each booking
+        const bookingsWithCancellationStatus = upcomingBookings.map(booking => ({
+          ...booking,
+          canCancel: canCancelBooking(booking)
+        }));
+        
+        // Sort bookings by date and time
+        bookingsWithCancellationStatus.sort((a, b) => {
+          // Handle missing date fields safely
+          if (!a.date) return 1;
+          if (!b.date) return -1;
+          
+          const dateA = new Date(a.date);
+          const dateB = new Date(b.date);
+          
+          if (dateA.getTime() !== dateB.getTime()) {
+            return dateA - dateB;
+          }
+          
+          // If same date, sort by start time (handle missing fields safely)
+          if (!a.startTime) return 1;
+          if (!b.startTime) return -1;
+          
+          const startTimeA = a.startTime.split(':').map(Number);
+          const startTimeB = b.startTime.split(':').map(Number);
+          
+          const timeA = startTimeA[0] * 60 + (startTimeA[1] || 0);
+          const timeB = startTimeB[0] * 60 + (startTimeB[1] || 0);
+          
+          return timeA - timeB;
+        });
+        
+        console.log("Final sorted bookings:", bookingsWithCancellationStatus);
+        setBookings(bookingsWithCancellationStatus);
+        setError(null);
+      } catch (err) {
+        console.error('Error fetching user bookings:', err);
+        setError('Failed to load your bookings. Please try again later.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserBookings();
+  }, [currentUser, cancelSuccess, currentTimeIST]);
+
+  const handleCancelBooking = async (bookingId) => {
+    try {
+      const booking = bookings.find(b => b.id === bookingId);
+      
+      if (!booking) {
+        setError("Booking not found. Please refresh the page and try again.");
+        return;
+      }
+      
+      if (!booking.canCancel) {
+        setError("Cannot cancel bookings that have already started or expired.");
+        return;
+      }
+      
+      setLoading(true);
+      
+      // Cancel booking in Firestore
+      await cancelBooking(bookingId);
+      
+      // Update local state
+      setBookings(prevBookings => prevBookings.filter(booking => booking.id !== bookingId));
+      
+      setCancelSuccess(true);
+      setTimeout(() => setCancelSuccess(false), 3000);
+      setError(null);
+    } catch (err) {
+      console.error('Error cancelling booking:', err);
+      setError('Failed to cancel booking. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Format the current time in 12-hour format
+  const formatTime = (date) => {
+    const hours = date.getHours();
+    const minutes = date.getMinutes();
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    const formattedHours = hours % 12 || 12;
+    const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
+    return `${formattedHours}:${formattedMinutes} ${ampm}`;
+  };
+
+  return (
+    <div className="container">
+      <div className="booking-container">
+        <div className="booking-header">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h1>My Bookings</h1>
+              <p>Manage your upcoming room bookings</p>
+            </div>
+            <div style={{ 
+              backgroundColor: 'var(--primary-color)', 
+              color: 'white',
+              padding: '8px 16px',
+              borderRadius: '4px',
+              fontWeight: '500',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}>
+              <span>Current Time (IST):</span>
+              <span>{formatTime(currentTimeIST)}</span>
+            </div>
+          </div>
+        </div>
+        
+        {cancelSuccess && (
+          <div style={{ 
+            backgroundColor: 'var(--success)', 
+            color: 'white', 
+            padding: '12px 16px', 
+            borderRadius: '4px',
+            marginBottom: '24px',
+            textAlign: 'center'
+          }}>
+            Booking cancelled successfully.
+          </div>
+        )}
+        
+        {error && (
+          <div style={{ 
+            backgroundColor: 'var(--error)', 
+            color: 'white', 
+            padding: '12px 16px', 
+            borderRadius: '4px',
+            marginBottom: '24px',
+            textAlign: 'center'
+          }}>
+            {error}
+          </div>
+        )}
+        
+        {loading ? (
+          <div style={{ textAlign: 'center', padding: '40px' }}>
+            <p>Loading your bookings...</p>
+          </div>
+        ) : bookings.length === 0 ? (
+          <div style={{ 
+            textAlign: 'center', 
+            padding: '40px',
+            backgroundColor: '#f8f9fa',
+            borderRadius: '8px'
+          }}>
+            <p>You don't have any upcoming bookings.</p>
+          </div>
+        ) : (
+          <div>
+            {bookings.map(booking => (
+              <BookingItem 
+                key={booking.id} 
+                booking={booking}
+                onCancel={handleCancelBooking}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default MyBookings; 
