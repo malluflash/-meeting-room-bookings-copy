@@ -19,11 +19,11 @@ const Header = () => {
     <header className="header">
       <div className="container">
         <div className="nav">
-          <Link to="/" className="logo" style={{ display: 'flex', alignItems: 'center' }}>
+          <Link to="/" className="logo" style={{ color: 'white', display: 'flex', alignItems: 'center' }}>
             <div style={{ width: '40px', height: '40px', marginRight: '12px' }}>
               <LaundryheapLogo />
             </div>
-            <span>LH Meeting Rooms</span>
+            <span>Meeting Rooms</span>
           </Link>
           
           {currentUser ? (
