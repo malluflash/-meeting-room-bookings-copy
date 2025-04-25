@@ -26,15 +26,24 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
       return false;
     }
 
-    // For today, compare the slot time with current IST time + 5 minute buffer
+    // For today, we want to allow booking a slot until its end time has passed
     const istHour = istNow.getHours();
     const istMinute = istNow.getMinutes();
-    const slotTimeInMinutes = (slot.hour * 60) + slot.minute;
     const currentTimeInMinutes = (istHour * 60) + istMinute;
-
-    // A slot is considered 'past' or 'unbookable' if its start time 
-    // is less than or equal to the current time plus 5 minutes.
-    return slotTimeInMinutes <= (currentTimeInMinutes + 5);
+    
+    // Calculate the end time of this slot (30 minutes after start)
+    let slotEndHour = slot.hour;
+    let slotEndMinute = slot.minute + 30;
+    
+    if (slotEndMinute >= 60) {
+      slotEndHour += 1;
+      slotEndMinute -= 60;
+    }
+    
+    const slotEndTimeInMinutes = (slotEndHour * 60) + slotEndMinute;
+    
+    // A slot is considered 'past' only if its end time has passed (with 5 min buffer)
+    return currentTimeInMinutes + 5 >= slotEndTimeInMinutes;
   };
   
   // Generate time slots for a full day with half-hour intervals

@@ -136,3 +136,11 @@ firebase deploy
 ## License
 
 This project is proprietary and for internal Laundryheap use only. 
+
+
+
+
+* Features to be added *
+
+# Need to add limit for future bookings
+
