@@ -27,7 +27,7 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   };
   
   const handleBookRoom = () => {
-    if (!selectedTime || !bookingPurpose.trim()) return;
+    if (!selectedTime) return;
     
     onBookRoom({
       roomId: room.id,
@@ -195,7 +195,7 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
               className="primary-btn" 
               style={{ flex: 1 }}
               onClick={handleBookRoom}
-              disabled={!selectedTime || !bookingPurpose.trim()}
+              disabled={!selectedTime}
             >
               Confirm Booking
             </button>
