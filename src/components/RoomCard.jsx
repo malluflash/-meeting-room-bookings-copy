@@ -2,12 +2,14 @@ import { useState, useEffect } from 'react';
 import { FaUsers, FaTv, FaVideo, FaChalkboard } from 'react-icons/fa';
 import TimeSlots from './TimeSlots.jsx';
 import { FEATURE_TYPES } from '../types/roomTypes.js';
+import { getBookings } from '../services/firebase';
 
 const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   const [selectedTime, setSelectedTime] = useState(null);
   const [bookingPurpose, setBookingPurpose] = useState('');
   const [isBooking, setIsBooking] = useState(false);
   const [hasAvailableSlots, setHasAvailableSlots] = useState(false);
+  const [bookingError, setBookingError] = useState(null);
   
   // Check if the date is April 21, 2025 for special handling
   const isApril212025 = 
@@ -24,25 +26,90 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   
   const handleTimeSelect = (timeRange) => {
     setSelectedTime(timeRange);
+    // No longer clearing booking error on time selection, to make error persist
   };
   
-  const handleBookRoom = () => {
+  const handleBookRoom = async () => {
     if (!selectedTime) return;
     
-    onBookRoom({
-      roomId: room.id,
-      roomName: room.name,
-      date: date.toISOString().split('T')[0],
-      startTime: selectedTime.startTime,
-      endTime: selectedTime.endTime,
-      purpose: bookingPurpose,
-    });
-    
-    // Reset form
-    setSelectedTime(null);
-    setBookingPurpose('');
-    setIsBooking(false);
+    try {
+      // Fetch latest bookings from firebase before confirming
+      const latestBookings = await getBookings(date);
+      
+      // Check if time slot is still available and get conflicting booking if any
+      const conflictResult = checkTimeConflict(latestBookings, selectedTime);
+      
+      if (conflictResult.hasConflict) {
+        const bookerName = conflictResult.bookedBy || 'someone';
+        setBookingError(`This time slot is already booked by ${bookerName}. Please choose another time.`);
+        return;
+      }
+      
+      // If time slot is available, proceed with booking
+      onBookRoom({
+        roomId: room.id,
+        roomName: room.name,
+        date: date.toISOString().split('T')[0],
+        startTime: selectedTime.startTime,
+        endTime: selectedTime.endTime,
+        purpose: bookingPurpose,
+      });
+      
+      // Reset form
+      setSelectedTime(null);
+      setBookingPurpose('');
+      setIsBooking(false);
+      // Do not clear booking error - it will persist until refresh
+    } catch (error) {
+      console.error("Error checking booking availability:", error);
+      setBookingError("Could not verify booking availability. Please try again.");
+    }
   };
+  
+  // Function to check if there's a time conflict with existing bookings
+  const checkTimeConflict = (latestBookings, timeSlot) => {
+    // Filter bookings for this room and date
+    const relevantBookings = latestBookings.filter(b => 
+      b.roomId === room.id && b.date === date.toISOString().split('T')[0]
+    );
+    
+    if (relevantBookings.length === 0) return { hasConflict: false };
+    
+    // Parse selected time slot
+    const selStartHour = parseInt(timeSlot.startTime.split(':')[0]);
+    const selStartMinute = parseInt(timeSlot.startTime.split(':')[1]) || 0;
+    const selEndHour = parseInt(timeSlot.endTime.split(':')[0]);
+    const selEndMinute = parseInt(timeSlot.endTime.split(':')[1]) || 0;
+    
+    const selStart = selStartHour + (selStartMinute / 60);
+    const selEnd = selEndHour + (selEndMinute / 60);
+    
+    // Check if any existing booking overlaps with selected time
+    for (const booking of relevantBookings) {
+      const bookStartHour = parseInt(booking.startTime.split(':')[0]);
+      const bookStartMinute = parseInt(booking.startTime.split(':')[1]) || 0;
+      const bookEndHour = parseInt(booking.endTime.split(':')[0]);
+      const bookEndMinute = parseInt(booking.endTime.split(':')[1]) || 0;
+      
+      const bookStart = bookStartHour + (bookStartMinute / 60);
+      const bookEnd = bookEndHour + (bookEndMinute / 60);
+      
+      // Check for overlap
+      if (selStart < bookEnd && selEnd > bookStart) {
+        return { 
+          hasConflict: true, 
+          bookedBy: booking.userName 
+        };
+      }
+    }
+    
+    return { hasConflict: false };
+  };
+  
+  // Effect to clear error when date changes (which is like a page refresh for the room)
+  useEffect(() => {
+    setBookingError(null);
+  }, [date]);
   
   // Callback to check if any slots are available
   const handleSlotsAvailability = (hasAvailable) => {
@@ -155,6 +222,19 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
         onSlotSelect={handleTimeSelect}
         onAvailabilityCheck={handleSlotsAvailability}
       />
+      
+      {bookingError && (
+        <div style={{
+          backgroundColor: '#ffebee',
+          color: '#d32f2f',
+          padding: '8px 16px',
+          margin: '0 16px 16px',
+          borderRadius: '4px',
+          fontSize: '14px'
+        }}>
+          {bookingError}
+        </div>
+      )}
       
       {!isBooking ? (
         <div style={{ padding: '16px' }}>

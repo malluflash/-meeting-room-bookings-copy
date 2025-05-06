@@ -117,6 +117,14 @@ const createBooking = async (bookingData) => {
       throw new Error(`Missing required fields: ${missingFields.join(', ')}`);
     }
     
+    // Check for booking conflicts at the backend level
+    const existingBookings = await getBookings(new Date(bookingData.date));
+    const hasConflict = checkBookingTimeConflict(existingBookings, bookingData);
+    
+    if (hasConflict) {
+      throw new Error('This time slot is already booked. Please choose another time.');
+    }
+    
     const bookingsCollection = collection(db, 'bookings');
     const newBookingRef = doc(bookingsCollection);
     
@@ -146,6 +154,39 @@ const createBooking = async (bookingData) => {
     console.error('Error creating booking: ', error);
     throw error;
   }
+};
+
+// Helper function to check for booking time conflicts
+const checkBookingTimeConflict = (existingBookings, newBooking) => {
+  // Filter bookings for the same room and date
+  const relevantBookings = existingBookings.filter(booking => 
+    booking.roomId === newBooking.roomId && booking.date === newBooking.date
+  );
+  
+  if (relevantBookings.length === 0) return false;
+  
+  // Parse new booking times
+  const newStartHour = parseInt(newBooking.startTime.split(':')[0]);
+  const newStartMinute = parseInt(newBooking.startTime.split(':')[1]) || 0;
+  const newEndHour = parseInt(newBooking.endTime.split(':')[0]);
+  const newEndMinute = parseInt(newBooking.endTime.split(':')[1]) || 0;
+  
+  const newStart = newStartHour + (newStartMinute / 60);
+  const newEnd = newEndHour + (newEndMinute / 60);
+  
+  // Check if any existing booking overlaps with the new booking
+  return relevantBookings.some(booking => {
+    const bookStartHour = parseInt(booking.startTime.split(':')[0]);
+    const bookStartMinute = parseInt(booking.startTime.split(':')[1]) || 0;
+    const bookEndHour = parseInt(booking.endTime.split(':')[0]);
+    const bookEndMinute = parseInt(booking.endTime.split(':')[1]) || 0;
+    
+    const bookStart = bookStartHour + (bookStartMinute / 60);
+    const bookEnd = bookEndHour + (bookEndMinute / 60);
+    
+    // Check for overlap (new booking starts before existing ends AND new booking ends after existing starts)
+    return (newStart < bookEnd && newEnd > bookStart);
+  });
 };
 
 const cancelBooking = async (bookingId) => {
