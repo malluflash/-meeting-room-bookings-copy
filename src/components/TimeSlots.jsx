@@ -278,7 +278,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     if (slot.bookedBy) {
       // Past booked slot (booked but in the past)
       if (slot.isPast) {
-        return '#c37a75'; // Darker grey for past booked slots
+        return '#C0C0C0'; // Darker grey for past booked slots
       } 
       // Future booked slot
       else {
@@ -293,7 +293,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     
     // Selected slot
     if (selectedSlots.includes(slot.id)) {
-      return 'var(--primary-light)'; // Blue for selected slots
+      return 'var(--primary-color)'; // Blue for selected slots
     }
     
     // Available future slot
@@ -450,7 +450,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
             <button
               className="primary-btn"
               style={{
-                backgroundColor: 'var(--primary-light)',
+                backgroundColor: 'var(--primary-color))',
                 color: 'white',
                 border: 'none',
                 padding: '12px 24px',
