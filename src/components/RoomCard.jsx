@@ -7,7 +7,6 @@ import { getBookings } from '../services/firebase';
 const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   const [selectedTime, setSelectedTime] = useState(null);
   const [bookingPurpose, setBookingPurpose] = useState('');
-  const [isBooking, setIsBooking] = useState(false);
   const [hasAvailableSlots, setHasAvailableSlots] = useState(false);
   const [bookingError, setBookingError] = useState(null);
   
@@ -58,7 +57,6 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
       // Reset form
       setSelectedTime(null);
       setBookingPurpose('');
-      setIsBooking(false);
       // Do not clear booking error - it will persist until refresh
     } catch (error) {
       console.error("Error checking booking availability:", error);
@@ -221,6 +219,7 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
         bookings={filteredBookings}
         onSlotSelect={handleTimeSelect}
         onAvailabilityCheck={handleSlotsAvailability}
+        onBookRoom={handleBookRoom}
       />
       
       {bookingError && (
@@ -233,53 +232,6 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
           fontSize: '14px'
         }}>
           {bookingError}
-        </div>
-      )}
-      
-      {!isBooking ? (
-        <div style={{ padding: '16px' }}>
-          <button 
-            className="primary-btn" 
-            style={{ 
-              width: '100%',
-              opacity: selectedTime ? 1 : 0.6
-            }}
-            onClick={() => setIsBooking(true)}
-            disabled={!selectedTime}
-          >
-            Book This Room
-          </button>
-        </div>
-      ) : (
-        <div style={{ padding: '16px' }}>
-          <div className="form-group">
-            <label className="form-label">Booking Purpose</label>
-            <input
-              type="text"
-              className="form-input"
-              placeholder="e.g., Team Meeting, Interview, etc."
-              value={bookingPurpose}
-              onChange={(e) => setBookingPurpose(e.target.value)}
-            />
-          </div>
-          
-          <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
-            <button 
-              className="secondary-btn" 
-              style={{ flex: 1 }}
-              onClick={() => setIsBooking(false)}
-            >
-              Cancel
-            </button>
-            <button 
-              className="primary-btn" 
-              style={{ flex: 1 }}
-              onClick={handleBookRoom}
-              disabled={!selectedTime}
-            >
-              Confirm Booking
-            </button>
-          </div>
         </div>
       )}
     </div>

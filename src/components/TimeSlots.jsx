@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 
-const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAvailabilityCheck }) => {
+const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAvailabilityCheck, onBookRoom }) => {
   const [timeSlots, setTimeSlots] = useState([]);
   const [selectedSlots, setSelectedSlots] = useState([]);
+  const [selectedTimeInfo, setSelectedTimeInfo] = useState(null);
   
   // Function to check if a time slot is in the past
   const isSlotInPast = (slot, selectedDate) => {
@@ -111,7 +112,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
         let bookedBy = null;
 
         // Then check if it's booked
-        if (bookings && bookings.length > 0 && isAvailable) {
+        if (bookings && bookings.length > 0) {
           const relevantBookings = bookings.filter(booking => 
             booking.roomId === roomId && booking.date === dateISOString
           );
@@ -199,6 +200,13 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     }
   };
   
+  // Function to format time for display (12h format with AM/PM)
+  const formatTimeForDisplay = (hour, minute) => {
+    const isPM = hour >= 12;
+    const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+    return `${displayHour}:${minute === 0 ? '00' : minute} ${isPM ? 'PM' : 'AM'}`;
+  };
+  
   // Update parent component with selected time range
   useEffect(() => {
     if (selectedSlots.length > 0) {
@@ -227,6 +235,24 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
       // Format the end time as HH:MM
       const formattedEndTime = `${endHour}:${endMinute === 0 ? '00' : endMinute}`;
       
+      // Calculate booking duration in minutes
+      const startTimeObj = parseTimeId(startTime);
+      const startInMinutes = (startTimeObj.hour * 60) + startTimeObj.minute;
+      const endInMinutes = (endHour * 60) + endMinute;
+      const durationMinutes = endInMinutes - startInMinutes;
+      
+      // Format time for display
+      const startFormatted = formatTimeForDisplay(startTimeObj.hour, startTimeObj.minute);
+      const endFormatted = formatTimeForDisplay(endHour, endMinute);
+      
+      // Set the selected time info for UI display
+      setSelectedTimeInfo({
+        date: date,
+        startTime: startFormatted,
+        endTime: endFormatted,
+        durationMinutes: durationMinutes
+      });
+      
       console.log("Selected time range:", { startTime, endTime: formattedEndTime });
       
       onSlotSelect({ 
@@ -234,22 +260,78 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
         endTime: formattedEndTime
       });
     } else {
+      setSelectedTimeInfo(null);
       onSlotSelect(null);
     }
-  }, [selectedSlots, onSlotSelect]);
+  }, [selectedSlots, onSlotSelect, date]);
+  
+  // Handle booking button click
+  const handleBookButtonClick = () => {
+    if (onBookRoom) {
+      onBookRoom();
+    }
+  };
   
   // Function to determine cell color
   const getCellBackgroundColor = (slot) => {
+    // Slot is booked by someone
+    if (slot.bookedBy) {
+      // Past booked slot (booked but in the past)
+      if (slot.isPast) {
+        return '#c37a75'; // Darker grey for past booked slots
+      } 
+      // Future booked slot
+      else {
+        return '#68886A'; // Light red for future booked slots
+      }
+    }
+    
+    // Not booked, but in the past
     if (slot.isPast) {
-      return '#d9d9d9'; // Lighter grey for past slots
+      return '#d9d9d9'; // Keep the same light grey for past slots not booked
     }
-    if (!slot.available) {
-      return '#e9e9e9'; // Grey for booked slots
-    }
+    
+    // Selected slot
     if (selectedSlots.includes(slot.id)) {
       return 'var(--primary-light)'; // Blue for selected slots
     }
-    return 'white'; // White for available slots
+    
+    // Available future slot
+    return 'white';
+  };
+  
+  // Get title text for the slot
+  const getSlotTitle = (slot) => {
+    if (slot.bookedBy) {
+      return `Booked by ${slot.bookedBy}`;
+    }
+    
+    if (slot.isPast) {
+      return "This time has passed";
+    }
+    
+    return "Available";
+  };
+  
+  // Format date for display
+  const formatDateForDisplay = (date) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    
+    const selectedDate = new Date(date);
+    selectedDate.setHours(0, 0, 0, 0);
+    
+    if (selectedDate.getTime() === today.getTime()) {
+      return "Today";
+    } else if (selectedDate.getTime() === tomorrow.getTime()) {
+      return "Tomorrow";
+    } else {
+      const options = { weekday: 'long', month: 'long', day: 'numeric' };
+      return date.toLocaleDateString('en-US', options);
+    }
   };
   
   // Get only the full hour slots for the header
@@ -325,13 +407,66 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
                   cursor: slot.available ? 'pointer' : 'default',
                   borderRight: slot.minute === 30 ? '1px solid #ddd' : 'none',
                 }}
-                title={slot.isPast ? "This time has passed" : slot.available ? "Available" : `Booked by ${slot.bookedBy || 'someone'}`}
+                title={getSlotTitle(slot)}
               >
               </div>
             ))}
           </div>
         </div>
       </div>
+      
+      {/* Booking Information and Button Section */}
+      {selectedTimeInfo && (
+        <div style={{
+          marginTop: '20px',
+          padding: '0 16px 16px',
+        }}>
+          {/* Booking Information and Button in one row */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}>
+            {/* Booking Information */}
+            <div>
+              <div style={{
+                display: 'flex',
+                justifyContent: 'flex-start',
+                marginBottom: '8px'
+              }}>
+                <div style={{ width: '60px', fontSize: '14px', fontWeight: '600', color: '#444' }}>Date</div>
+                <div style={{ fontSize: '14px', color: '#444' }}>{formatDateForDisplay(selectedTimeInfo.date)}</div>
+              </div>
+              <div style={{
+                display: 'flex',
+                justifyContent: 'flex-start'
+              }}>
+                <div style={{ width: '60px', fontSize: '14px', fontWeight: '600', color: '#444' }}>Time</div>
+                <div style={{ fontSize: '14px', color: '#444' }}>{selectedTimeInfo.startTime} - {selectedTimeInfo.endTime} ({selectedTimeInfo.durationMinutes} minutes)</div>
+              </div>
+            </div>
+            
+            {/* Booking Button */}
+            <button
+              className="primary-btn"
+              style={{
+                backgroundColor: 'var(--primary-light)',
+                color: 'white',
+                border: 'none',
+                padding: '12px 24px',
+                borderRadius: '4px',
+                fontWeight: '550',
+                cursor: 'pointer',
+                width: '40%',
+                fontSize: '16px'
+              }}
+              onClick={handleBookButtonClick}
+            >
+              Book for {selectedTimeInfo.durationMinutes} minutes
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
