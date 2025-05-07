@@ -27,13 +27,46 @@ const canCancelBooking = (booking) => {
   return currentDateTime < bookingDate;
 };
 
+// Check if a booking is active (not in the past)
+const isActiveBooking = (booking) => {
+  try {
+    const currentDateTime = getCurrentDateIST();
+    const bookingDate = new Date(booking.date);
+    
+    // If no endTime is present, fall back to startTime + 1 hour
+    let hours, minutes;
+    if (booking.endTime) {
+      [hours, minutes] = booking.endTime.split(':').map(Number);
+    } else if (booking.startTime) {
+      [hours, minutes] = booking.startTime.split(':').map(Number);
+      hours += 1; // Add one hour if no end time
+    } else {
+      // Default to end of day if no time information
+      hours = 23;
+      minutes = 59;
+    }
+    
+    bookingDate.setHours(hours, minutes, 0, 0);
+    
+    // Return true if booking end time is in the future
+    return currentDateTime < bookingDate;
+  } catch (error) {
+    console.error("Error in isActiveBooking:", error, booking);
+    // Default to active if there's an error
+    return true;
+  }
+};
+
 const MyBookings = () => {
   const { currentUser } = useAuth();
   const [bookings, setBookings] = useState([]);
+  const [activeBookings, setActiveBookings] = useState([]);
+  const [pastBookings, setPastBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cancelSuccess, setCancelSuccess] = useState(false);
   const [currentTimeIST, setCurrentTimeIST] = useState(getCurrentDateIST());
+  const [showPastBookings, setShowPastBookings] = useState(false);
 
   // Update current time every minute
   useEffect(() => {
@@ -97,29 +130,15 @@ const MyBookings = () => {
         
         console.log("Found user bookings:", userBookings.length);
         
-        // Filter out past bookings
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const todayStr = today.toISOString().split('T')[0];
-        
-        const upcomingBookings = userBookings.filter(booking => {
-          if (!booking.date) {
-            console.warn("Booking missing date field:", booking);
-            return false;
-          }
-          return booking.date >= todayStr;
-        });
-        
-        console.log("Upcoming bookings:", upcomingBookings.length);
-        
         // Add cancellation status to each booking
-        const bookingsWithCancellationStatus = upcomingBookings.map(booking => ({
+        const processedBookings = userBookings.map(booking => ({
           ...booking,
-          canCancel: canCancelBooking(booking)
+          canCancel: canCancelBooking(booking),
+          isActive: isActiveBooking(booking)
         }));
         
-        // Sort bookings by date and time
-        bookingsWithCancellationStatus.sort((a, b) => {
+        // Sort all bookings by date and time
+        processedBookings.sort((a, b) => {
           // Handle missing date fields safely
           if (!a.date) return 1;
           if (!b.date) return -1;
@@ -144,8 +163,37 @@ const MyBookings = () => {
           return timeA - timeB;
         });
         
-        console.log("Final sorted bookings:", bookingsWithCancellationStatus);
-        setBookings(bookingsWithCancellationStatus);
+        // Separate active and past bookings
+        const active = processedBookings.filter(booking => booking.isActive);
+        
+        // Past bookings in descending order (most recent first)
+        const past = processedBookings
+          .filter(booking => !booking.isActive)
+          .sort((a, b) => {
+            // Sort by date in descending order
+            const dateA = new Date(a.date);
+            const dateB = new Date(b.date);
+            
+            if (dateA.getTime() !== dateB.getTime()) {
+              return dateB - dateA; // Descending order
+            }
+            
+            // If same date, sort by end time in descending order
+            const endTimeA = a.endTime.split(':').map(Number);
+            const endTimeB = b.endTime.split(':').map(Number);
+            
+            const timeA = endTimeA[0] * 60 + (endTimeA[1] || 0);
+            const timeB = endTimeB[0] * 60 + (endTimeB[1] || 0);
+            
+            return timeB - timeA; // Descending order
+          });
+          
+        console.log("Active bookings:", active.length);
+        console.log("Past bookings:", past.length);
+        
+        setBookings(processedBookings);
+        setActiveBookings(active);
+        setPastBookings(past);
         setError(null);
       } catch (err) {
         console.error('Error fetching user bookings:', err);
@@ -179,6 +227,7 @@ const MyBookings = () => {
       
       // Update local state
       setBookings(prevBookings => prevBookings.filter(booking => booking.id !== bookingId));
+      setActiveBookings(prevBookings => prevBookings.filter(booking => booking.id !== bookingId));
       
       setCancelSuccess(true);
       setTimeout(() => setCancelSuccess(false), 3000);
@@ -201,6 +250,13 @@ const MyBookings = () => {
     return `${formattedHours}:${formattedMinutes} ${ampm}`;
   };
 
+  const togglePastBookings = () => {
+    setShowPastBookings(!showPastBookings);
+  };
+
+  // Determine which bookings to display
+  const displayedBookings = showPastBookings ? pastBookings : activeBookings;
+
   return (
     <div className="container">
       <div className="booking-container">
@@ -208,20 +264,7 @@ const MyBookings = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h1>My Bookings</h1>
-              <p>Manage your upcoming room bookings</p>
-            </div>
-            <div style={{ 
-              backgroundColor: 'var(--primary-color)', 
-              color: 'white',
-              padding: '8px 16px',
-              borderRadius: '4px',
-              fontWeight: '500',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}>
-              <span>Current Time (IST):</span>
-              <span>{formatTime(currentTimeIST)}</span>
+              <p>Manage your bookings</p>
             </div>
           </div>
         </div>
@@ -252,22 +295,50 @@ const MyBookings = () => {
           </div>
         )}
         
+        {/* Toggle button to switch between active and past bookings */}
+        <div style={{ 
+          marginBottom: '24px', 
+          display: 'flex', 
+          justifyContent: 'space-between', 
+          alignItems: 'center',
+          backgroundColor: '#f0f0f0',
+          padding: '12px 16px',
+          borderRadius: '8px'
+        }}>
+          <h2 style={{ margin: 0 }}>{showPastBookings ? 'Past Bookings' : 'Active Bookings'}</h2>
+          <button 
+            onClick={togglePastBookings}
+            style={{
+              padding: '10px 20px',
+              backgroundColor: 'var(--primary-color)',
+              color: 'white',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontWeight: '500',
+              boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)'
+            }}
+          >
+            {showPastBookings ? 'Show Active Bookings' : 'Show Past Bookings'}
+          </button>
+        </div>
+        
         {loading ? (
           <div style={{ textAlign: 'center', padding: '40px' }}>
             <p>Loading your bookings...</p>
           </div>
-        ) : bookings.length === 0 ? (
+        ) : displayedBookings.length === 0 ? (
           <div style={{ 
             textAlign: 'center', 
             padding: '40px',
             backgroundColor: '#f8f9fa',
             borderRadius: '8px'
           }}>
-            <p>You don't have any upcoming bookings.</p>
+            <p>You don't have any {showPastBookings ? 'past' : 'active'} bookings.</p>
           </div>
         ) : (
           <div>
-            {bookings.map(booking => (
+            {displayedBookings.map(booking => (
               <BookingItem 
                 key={booking.id} 
                 booking={booking}
