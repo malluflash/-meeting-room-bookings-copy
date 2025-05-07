@@ -3,9 +3,55 @@ import { useAuth } from '../context/AuthContext.jsx';
 import RoomCard from '../components/RoomCard.jsx';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
-import { FaCalendarAlt } from 'react-icons/fa';
+import { FaCalendarAlt, FaChevronRight } from 'react-icons/fa';
 import roomData from '../data/roomData.js';
 import { getBookings, createBooking } from '../services/firebase';
+
+// Add custom styles for the date picker
+const datePickerStyles = `
+  .custom-datepicker-wrapper {
+    position: relative;
+  }
+  
+  .custom-datepicker-wrapper .react-datepicker-wrapper,
+  .custom-datepicker-wrapper .react-datepicker__input-container {
+    display: block;
+    width: 100%;
+  }
+  
+  .custom-datepicker-wrapper input {
+    padding-left: 50px !important;
+    padding-right: 30px !important;
+    width: 100%;
+    height: 48px;
+    border-radius: 12px !important;
+    border: 1px solid #e0e0e0 !important;
+    background-color: #f8f9fa !important;
+    font-size: 16px;
+    font-weight: 500;
+    color: #333;
+    box-shadow: none !important;
+    outline: none !important;
+  }
+  
+  .custom-datepicker-icon {
+    position: absolute;
+    left: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+    pointer-events: none;
+  }
+  
+  .custom-datepicker-arrow {
+    position: absolute;
+    right: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+    pointer-events: none;
+  }
+`;
 
 // Helper function to get current date in IST
 const getCurrentDateIST = () => {
@@ -125,6 +171,9 @@ const Home = () => {
 
   return (
     <div className="container">
+      {/* Include the custom styles */}
+      <style>{datePickerStyles}</style>
+      
       <div className="booking-container">
         <div className="booking-header">
           <h1>Book a room</h1>
@@ -164,26 +213,21 @@ const Home = () => {
           marginBottom: '24px',
           alignItems: 'center'
         }}>
-          <div style={{ width: '200px' }}>
-            <label className="form-label" style={{ marginBottom: '6px', fontSize: '14px' }}>Date</label>
-            <div style={{ position: 'relative' }}>
+          <div style={{ width: '230px' }}>
+            <div className="custom-datepicker-wrapper">
+              <span className="custom-datepicker-icon">
+                <FaCalendarAlt style={{ color: '#4285F4', fontSize: '24px' }} />
+              </span>
               <DatePicker
                 selected={selectedDate}
                 onChange={handleDateChange}
                 minDate={new Date()}
                 className="form-input"
-                dateFormat="MMMM d, yyyy"
-                style={{ width: '100%' }}
+                dateFormat="do MMMM, yyyy"
               />
-              <FaCalendarAlt 
-                style={{ 
-                  position: 'absolute', 
-                  right: '10px', 
-                  top: '50%', 
-                  transform: 'translateY(-50%)',
-                  color: 'var(--primary-color)'
-                }} 
-              />
+              <span className="custom-datepicker-arrow">
+                <FaChevronRight style={{ color: '#4285F4', fontSize: '16px', paddingTop: '2px' }} />
+              </span>
             </div>
           </div>
           

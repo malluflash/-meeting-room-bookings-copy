@@ -358,7 +358,6 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
       <div className="timeline-container" style={{ 
         position: 'relative',
         border: '1px solid #ddd',
-        borderRadius: '6px',
         overflow: 'hidden'
       }}>
         <div style={{ 
