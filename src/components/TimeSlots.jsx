@@ -282,7 +282,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
       } 
       // Future booked slot
       else {
-        return '#68886A'; // Light red for future booked slots
+        return '#202B93'; // Light red for future booked slots
       }
     }
     
@@ -455,9 +455,9 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
                 border: 'none',
                 padding: '12px 24px',
                 borderRadius: '4px',
-                fontWeight: '550',
+                fontWeight: '720',
                 cursor: 'pointer',
-                width: '40%',
+                width: '60%',
                 fontSize: '16px'
               }}
               onClick={handleBookButtonClick}

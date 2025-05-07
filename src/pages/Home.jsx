@@ -188,8 +188,8 @@ const Home = () => {
           </div>
           
           <div style={{ 
-            backgroundColor: 'var(--primary-color)', 
-            color: 'white',
+            backgroundColor: '#93ECE5', 
+            color: 'black',
             padding: '8px 16px',
             borderRadius: '4px',
             fontWeight: '500',
