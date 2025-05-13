@@ -75,35 +75,70 @@ const getBookings = async (date) => {
   try {
     // Format date to YYYY-MM-DD string for querying
     const dateStr = date.toISOString().split('T')[0];
+    console.log("Getting bookings for date:", dateStr);
     
     const bookingsCollection = collection(db, 'bookings');
     const bookingsQuery = query(bookingsCollection, where('date', '==', dateStr));
-    const bookingsSnapshot = await getDocs(bookingsQuery);
     
-    const bookingsList = bookingsSnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
+    console.log("Executing Firestore query for bookings");
+    const bookingsSnapshot = await getDocs(bookingsQuery);
+    console.log(`Retrieved ${bookingsSnapshot.docs.length} bookings from Firestore`);
+    
+    const bookingsList = bookingsSnapshot.docs.map(doc => {
+      try {
+        // Make sure we have a valid document
+        const data = doc.data();
+        return {
+          id: doc.id,
+          ...data
+        };
+      } catch (e) {
+        console.error(`Error processing booking ${doc.id}:`, e);
+        // Return a minimal valid booking object
+        return {
+          id: doc.id,
+          status: 'unknown',
+          isCorrupted: true
+        };
+      }
+    }).filter(booking => {
+      // Filter out corrupted bookings
+      if (booking.isCorrupted) {
+        console.warn(`Skipping corrupted booking: ${booking.id}`);
+        return false;
+      }
+      return true;
+    });
     
     // Convert Firestore timestamps to JS Dates if needed
     const processedBookings = bookingsList.map(booking => {
-      // If createdAt is a Firestore timestamp, convert it
-      if (booking.createdAt && typeof booking.createdAt.toDate === 'function') {
+      try {
+        // If createdAt is a Firestore timestamp, convert it
+        if (booking.createdAt && typeof booking.createdAt.toDate === 'function') {
+          return {
+            ...booking,
+            createdAt: booking.createdAt.toDate()
+          };
+        }
+        // Ensure every booking has a status field (default to 'active' if not present)
+        if (!booking.status) {
+          return {
+            ...booking,
+            status: 'active'
+          };
+        }
+        return booking;
+      } catch (e) {
+        console.error(`Error processing booking timestamp ${booking.id}:`, e);
+        // Return the booking without processing the timestamp
         return {
           ...booking,
-          createdAt: booking.createdAt.toDate()
+          timestamp_error: true
         };
       }
-      // Ensure every booking has a status field (default to 'active' if not present)
-      if (!booking.status) {
-        return {
-          ...booking,
-          status: 'active'
-        };
-      }
-      return booking;
     });
     
+    console.log(`Processed ${processedBookings.length} bookings`);
     return processedBookings;
   } catch (error) {
     console.error('Error getting bookings: ', error);
@@ -201,19 +236,8 @@ const checkBookingTimeConflict = (existingBookings, newBooking) => {
   });
 };
 
-const cancelBooking = async (bookingId) => {
-  try {
-    const bookingRef = doc(db, 'bookings', bookingId);
-    await deleteDoc(bookingRef);
-    return true;
-  } catch (error) {
-    console.error('Error canceling booking: ', error);
-    throw error;
-  }
-};
-
 // End meeting early - mark the booking as ended
-const endMeetingEarly = async (bookingId) => {
+const endMeetingEarly = async (bookingId, currentUserId) => {
   try {
     const bookingRef = doc(db, 'bookings', bookingId);
     const bookingSnap = await getDoc(bookingRef);
@@ -235,6 +259,7 @@ const endMeetingEarly = async (bookingId) => {
       endedEarly: true,
       actualEndTime: actualEndTime,
       endedAt: new Date(),
+      endedBy: currentUserId, // Track who ended the meeting
       status: 'ended'
     });
     
@@ -243,6 +268,7 @@ const endMeetingEarly = async (bookingId) => {
       id: bookingId,
       endedEarly: true,
       actualEndTime: actualEndTime,
+      endedBy: currentUserId,
       originalEndTime: bookingData.endTime
     };
   } catch (error) {
@@ -251,39 +277,207 @@ const endMeetingEarly = async (bookingId) => {
   }
 };
 
+// Cancel a booking and mark who cancelled it
+const cancelBooking = async (bookingId, currentUserId) => {
+  try {
+    const bookingRef = doc(db, 'bookings', bookingId);
+    
+    // First get the booking data before deleting
+    const bookingSnap = await getDoc(bookingRef);
+    if (!bookingSnap.exists()) {
+      throw new Error('Booking not found');
+    }
+    
+    const bookingData = bookingSnap.data();
+    
+    // Store cancellation record in a separate collection
+    const cancellationsCollection = collection(db, 'cancellations');
+    const cancellationRef = doc(cancellationsCollection);
+    
+    await setDoc(cancellationRef, {
+      id: cancellationRef.id,
+      bookingId: bookingId,
+      roomId: bookingData.roomId,
+      roomName: bookingData.roomName,
+      userId: bookingData.userId,
+      userName: bookingData.userName,
+      cancelledBy: currentUserId,
+      cancelledAt: new Date(),
+      originalBookingData: bookingData
+    });
+    
+    // Then delete the booking
+    await deleteDoc(bookingRef);
+    return true;
+  } catch (error) {
+    console.error('Error canceling booking: ', error);
+    throw error;
+  }
+};
+
 // Get recent early ended meetings for the current date
-const getEarlyEndedMeetings = async (date) => {
+// Modified to filter out meetings ended by the current user
+const getEarlyEndedMeetings = async (date, currentUserId) => {
   try {
     // Format date to YYYY-MM-DD string for querying
     const dateStr = date.toISOString().split('T')[0];
+    console.log("Getting early ended meetings for date:", dateStr);
     
+    // 1. Get all early ended meetings
     const bookingsCollection = collection(db, 'bookings');
-    const bookingsQuery = query(
-      bookingsCollection,
-      where('date', '==', dateStr),
-      where('endedEarly', '==', true),
-      where('status', '==', 'ended')
-    );
     
-    const bookingsSnapshot = await getDocs(bookingsQuery);
-    
-    const earlyEndedBookings = bookingsSnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
-    
-    // Sort by ended time (most recent first)
-    earlyEndedBookings.sort((a, b) => {
-      if (a.endedAt && b.endedAt) {
-        return b.endedAt.toDate() - a.endedAt.toDate();
+    // Handle potential Firestore errors with a fallback approach
+    let earlyEndedBookings = [];
+    try {
+      const endedBookingsQuery = query(
+        bookingsCollection,
+        where('date', '==', dateStr),
+        where('endedEarly', '==', true),
+        where('status', '==', 'ended')
+      );
+      
+      console.log("Executing Firestore query for ended meetings");
+      const endedBookingsSnapshot = await getDocs(endedBookingsQuery);
+      console.log(`Retrieved ${endedBookingsSnapshot.docs.length} ended meetings from Firestore`);
+      
+      earlyEndedBookings = endedBookingsSnapshot.docs.map(doc => {
+        try {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            ...data
+          };
+        } catch (e) {
+          console.error(`Error processing ended meeting ${doc.id}:`, e);
+          return null;
+        }
+      }).filter(Boolean); // Remove any null items from failed processing
+      
+      // Filter out meetings ended by the current user
+      if (currentUserId) {
+        console.log(`Filtering out meetings ended by user ${currentUserId}`);
+        earlyEndedBookings = earlyEndedBookings.filter(meeting => {
+          return !(meeting.endedBy && meeting.endedBy === currentUserId);
+        });
+        console.log(`${earlyEndedBookings.length} meetings remain after filtering out user's ended meetings`);
       }
-      return 0;
+    } catch (queryError) {
+      console.error("Error querying ended meetings:", queryError);
+      // Continue with an empty list instead of failing completely
+    }
+    
+    // 2. Get all bookings for today
+    let allBookings = [];
+    try {
+      console.log("Executing Firestore query for all bookings");
+      const allBookingsQuery = query(
+        bookingsCollection,
+        where('date', '==', dateStr)
+      );
+      
+      const allBookingsSnapshot = await getDocs(allBookingsQuery);
+      console.log(`Retrieved ${allBookingsSnapshot.docs.length} total bookings from Firestore`);
+      
+      allBookings = allBookingsSnapshot.docs.map(doc => {
+        try {
+          return doc.data();
+        } catch (e) {
+          console.error(`Error processing booking ${doc.id}:`, e);
+          return null;
+        }
+      }).filter(Boolean); // Remove any null items
+    } catch (queryError) {
+      console.error("Error querying all bookings:", queryError);
+      // Continue with an empty list
+    }
+    
+    // 3. Get all cancellations for today to check who cancelled bookings
+    let cancellations = [];
+    try {
+      console.log("Executing Firestore query for cancellations");
+      const cancellationsCollection = collection(db, 'cancellations');
+      const cancellationsQuery = query(
+        cancellationsCollection,
+        where('originalBookingData.date', '==', dateStr)
+      );
+      
+      const cancellationsSnapshot = await getDocs(cancellationsQuery);
+      console.log(`Retrieved ${cancellationsSnapshot.docs.length} cancellations from Firestore`);
+      
+      cancellations = cancellationsSnapshot.docs
+        .map(doc => doc.data())
+        .filter(Boolean);
+      
+      // Filter out cancelled bookings by the current user
+      if (currentUserId) {
+        const userCancelledBookingIds = cancellations
+          .filter(c => c.cancelledBy === currentUserId)
+          .map(c => c.bookingId);
+          
+        console.log(`Found ${userCancelledBookingIds.length} bookings cancelled by current user`);
+        
+        // Modify early ended bookings - filter out meetings that were from rooms where user cancelled a booking
+        if (userCancelledBookingIds.length > 0) {
+          const userCancelledRoomIds = cancellations
+            .filter(c => c.cancelledBy === currentUserId)
+            .map(c => c.roomId);
+            
+          earlyEndedBookings = earlyEndedBookings.filter(meeting => {
+            return !userCancelledRoomIds.includes(meeting.roomId);
+          });
+          
+          console.log(`After filtering cancellations, ${earlyEndedBookings.length} meetings remain`);
+        }
+      }
+    } catch (queryError) {
+      console.error("Error querying cancellations:", queryError);
+      // Continue without cancellation data
+    }
+    
+    // Filter to find bookings that replace ended meetings
+    const replacementBookings = allBookings.filter(booking => {
+      // Add defensive check for null/undefined
+      return booking && booking.replacesEndedMeetingId && 
+             typeof booking.replacesEndedMeetingId === 'string' && 
+             booking.replacesEndedMeetingId.length > 0;
     });
     
-    return earlyEndedBookings;
+    console.log(`Found ${replacementBookings.length} replacement bookings`);
+    
+    // Get the IDs of all ended meetings that have been replaced
+    const replacedMeetingIds = new Set(
+      replacementBookings.map(booking => booking.replacesEndedMeetingId)
+    );
+    
+    console.log(`Found ${replacedMeetingIds.size} unique replaced meeting IDs`);
+    
+    // 4. Filter out ended meetings that have been replaced by other bookings
+    const availableEndedBookings = earlyEndedBookings.filter(meeting => {
+      return meeting && meeting.id && !replacedMeetingIds.has(meeting.id);
+    });
+    
+    console.log(`Filtered from ${earlyEndedBookings.length} to ${availableEndedBookings.length} available meetings`);
+    
+    // Sort by ended time (most recent first)
+    try {
+      availableEndedBookings.sort((a, b) => {
+        if (a && b && a.endedAt && b.endedAt && 
+            typeof a.endedAt.toDate === 'function' && 
+            typeof b.endedAt.toDate === 'function') {
+          return b.endedAt.toDate() - a.endedAt.toDate();
+        }
+        return 0;
+      });
+    } catch (sortError) {
+      console.error("Error sorting meetings:", sortError);
+      // Continue with unsorted meetings
+    }
+    
+    return availableEndedBookings;
   } catch (error) {
     console.error('Error getting early ended meetings: ', error);
-    throw error;
+    // Instead of throwing and blocking the UI, return an empty array
+    return [];
   }
 };
 

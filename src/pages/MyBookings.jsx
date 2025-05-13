@@ -249,8 +249,8 @@ const MyBookings = () => {
       
       setLoading(true);
       
-      // Cancel booking in Firestore
-      await cancelBooking(bookingId);
+      // Cancel booking in Firestore - pass current user ID to track who cancelled
+      await cancelBooking(bookingId, currentUser.uid);
       
       // Update local state
       setBookings(prevBookings => prevBookings.filter(booking => booking.id !== bookingId));
@@ -278,14 +278,15 @@ const MyBookings = () => {
       
       setLoading(true);
       
-      // End meeting early in Firestore
-      const updatedBookingData = await endMeetingEarly(bookingId);
+      // End meeting early in Firestore - pass current user ID to track who ended it
+      const updatedBookingData = await endMeetingEarly(bookingId, currentUser.uid);
       
       // Update local state to refresh the bookings
       const updatedBooking = { 
         ...booking, 
         endedEarly: true,
         status: 'ended',
+        endedBy: currentUser.uid,
         actualEndTime: updatedBookingData.actualEndTime
       };
       
