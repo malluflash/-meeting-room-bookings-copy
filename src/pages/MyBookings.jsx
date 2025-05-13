@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import BookingItem from '../components/BookingItem.jsx';
-import { db, cancelBooking } from '../services/firebase';
+import { db, cancelBooking, endMeetingEarly } from '../services/firebase';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 
 // Helper function to get current date in IST
@@ -65,6 +65,7 @@ const MyBookings = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cancelSuccess, setCancelSuccess] = useState(false);
+  const [endMeetingSuccess, setEndMeetingSuccess] = useState(false);
   const [currentTimeIST, setCurrentTimeIST] = useState(getCurrentDateIST());
   const [showPastBookings, setShowPastBookings] = useState(false);
 
@@ -166,6 +167,32 @@ const MyBookings = () => {
         // Separate active and past bookings
         const active = processedBookings.filter(booking => booking.isActive);
         
+        // Sort active bookings by date and time in descending order (most recent first)
+        active.sort((a, b) => {
+          // Handle missing date fields safely
+          if (!a.date) return 1;
+          if (!b.date) return -1;
+          
+          const dateA = new Date(a.date);
+          const dateB = new Date(b.date);
+          
+          if (dateA.getTime() !== dateB.getTime()) {
+            return dateB - dateA; // Descending date order (most recent first)
+          }
+          
+          // If same date, sort by start time (handle missing fields safely) in descending order
+          if (!a.startTime) return 1;
+          if (!b.startTime) return -1;
+          
+          const startTimeA = a.startTime.split(':').map(Number);
+          const startTimeB = b.startTime.split(':').map(Number);
+          
+          const timeA = startTimeA[0] * 60 + (startTimeA[1] || 0);
+          const timeB = startTimeB[0] * 60 + (startTimeB[1] || 0);
+          
+          return timeB - timeA; // Descending time order (latest time first)
+        });
+        
         // Past bookings in descending order (most recent first)
         const past = processedBookings
           .filter(booking => !booking.isActive)
@@ -240,6 +267,50 @@ const MyBookings = () => {
     }
   };
 
+  const handleEndMeeting = async (bookingId) => {
+    try {
+      const booking = bookings.find(b => b.id === bookingId);
+      
+      if (!booking) {
+        setError("Booking not found. Please refresh the page and try again.");
+        return;
+      }
+      
+      setLoading(true);
+      
+      // End meeting early in Firestore
+      const updatedBookingData = await endMeetingEarly(bookingId);
+      
+      // Update local state to refresh the bookings
+      const updatedBooking = { 
+        ...booking, 
+        endedEarly: true,
+        status: 'ended',
+        actualEndTime: updatedBookingData.actualEndTime
+      };
+      
+      setBookings(prevBookings => 
+        prevBookings.map(b => b.id === bookingId ? updatedBooking : b)
+      );
+      
+      // Move the booking from active to past
+      setActiveBookings(prevBookings => 
+        prevBookings.filter(booking => booking.id !== bookingId)
+      );
+      
+      setPastBookings(prevBookings => [updatedBooking, ...prevBookings]);
+      
+      setEndMeetingSuccess(true);
+      setTimeout(() => setEndMeetingSuccess(false), 3000);
+      setError(null);
+    } catch (err) {
+      console.error('Error ending meeting early:', err);
+      setError('Failed to end meeting. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Format the current time in 12-hour format
   const formatTime = (date) => {
     const hours = date.getHours();
@@ -279,6 +350,19 @@ const MyBookings = () => {
             textAlign: 'center'
           }}>
             Booking cancelled successfully.
+          </div>
+        )}
+        
+        {endMeetingSuccess && (
+          <div style={{ 
+            backgroundColor: 'var(--primary-color)', 
+            color: 'white', 
+            padding: '12px 16px', 
+            borderRadius: '4px',
+            marginBottom: '24px',
+            textAlign: 'center'
+          }}>
+            Meeting ended successfully. The room is now available for others.
           </div>
         )}
         
@@ -343,6 +427,7 @@ const MyBookings = () => {
                 key={booking.id} 
                 booking={booking}
                 onCancel={handleCancelBooking}
+                onEndMeeting={handleEndMeeting}
               />
             ))}
           </div>

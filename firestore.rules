@@ -14,13 +14,15 @@ service cloud.firestore {
       allow write: if false; // Only admins should modify rooms (via Firebase console)
     }
     
-    // Allow users to read all bookings but only create/delete their own
+    // Allow users to read all bookings but only create/delete/update their own
     match /bookings/{bookingId} {
       allow read: if isLaundryheapUser();
       allow create: if isLaundryheapUser() && 
                      request.resource.data.userId == request.auth.uid &&
                      request.resource.data.userEmail == request.auth.token.email;
       allow delete: if isLaundryheapUser() && 
+                     resource.data.userId == request.auth.uid;
+      allow update: if isLaundryheapUser() && 
                      resource.data.userId == request.auth.uid;
     }
     

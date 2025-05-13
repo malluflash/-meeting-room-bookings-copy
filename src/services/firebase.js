@@ -94,6 +94,13 @@ const getBookings = async (date) => {
           createdAt: booking.createdAt.toDate()
         };
       }
+      // Ensure every booking has a status field (default to 'active' if not present)
+      if (!booking.status) {
+        return {
+          ...booking,
+          status: 'active'
+        };
+      }
       return booking;
     });
     
@@ -142,7 +149,8 @@ const createBooking = async (bookingData) => {
       endTime: bookingData.endTime || '',
       roomId: bookingData.roomId || '',
       roomName: bookingData.roomName || '',
-      purpose: bookingData.purpose || ''
+      purpose: bookingData.purpose || '',
+      status: bookingData.status || 'active'
     };
     
     console.log("Saving booking to Firestore:", bookingToSave);
@@ -160,7 +168,11 @@ const createBooking = async (bookingData) => {
 const checkBookingTimeConflict = (existingBookings, newBooking) => {
   // Filter bookings for the same room and date
   const relevantBookings = existingBookings.filter(booking => 
-    booking.roomId === newBooking.roomId && booking.date === newBooking.date
+    booking.roomId === newBooking.roomId && 
+    booking.date === newBooking.date && 
+    // Exclude bookings that have been ended early
+    booking.status !== 'ended' && 
+    !booking.endedEarly
   );
   
   if (relevantBookings.length === 0) return false;
@@ -200,6 +212,81 @@ const cancelBooking = async (bookingId) => {
   }
 };
 
+// End meeting early - mark the booking as ended
+const endMeetingEarly = async (bookingId) => {
+  try {
+    const bookingRef = doc(db, 'bookings', bookingId);
+    const bookingSnap = await getDoc(bookingRef);
+    
+    if (!bookingSnap.exists()) {
+      throw new Error('Booking not found');
+    }
+    
+    const bookingData = bookingSnap.data();
+    const currentTime = new Date();
+    
+    // Format current time to HH:MM format
+    const hours = currentTime.getHours().toString().padStart(2, '0');
+    const minutes = currentTime.getMinutes().toString().padStart(2, '0');
+    const actualEndTime = `${hours}:${minutes}`;
+    
+    // Update the booking
+    await updateDoc(bookingRef, {
+      endedEarly: true,
+      actualEndTime: actualEndTime,
+      endedAt: new Date(),
+      status: 'ended'
+    });
+    
+    return {
+      ...bookingData,
+      id: bookingId,
+      endedEarly: true,
+      actualEndTime: actualEndTime,
+      originalEndTime: bookingData.endTime
+    };
+  } catch (error) {
+    console.error('Error ending meeting early: ', error);
+    throw error;
+  }
+};
+
+// Get recent early ended meetings for the current date
+const getEarlyEndedMeetings = async (date) => {
+  try {
+    // Format date to YYYY-MM-DD string for querying
+    const dateStr = date.toISOString().split('T')[0];
+    
+    const bookingsCollection = collection(db, 'bookings');
+    const bookingsQuery = query(
+      bookingsCollection,
+      where('date', '==', dateStr),
+      where('endedEarly', '==', true),
+      where('status', '==', 'ended')
+    );
+    
+    const bookingsSnapshot = await getDocs(bookingsQuery);
+    
+    const earlyEndedBookings = bookingsSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+    
+    // Sort by ended time (most recent first)
+    earlyEndedBookings.sort((a, b) => {
+      if (a.endedAt && b.endedAt) {
+        return b.endedAt.toDate() - a.endedAt.toDate();
+      }
+      return 0;
+    });
+    
+    return earlyEndedBookings;
+  } catch (error) {
+    console.error('Error getting early ended meetings: ', error);
+    throw error;
+  }
+};
+
 export {
   auth,
   db,
@@ -208,5 +295,7 @@ export {
   getRooms,
   getBookings,
   createBooking,
-  cancelBooking
+  cancelBooking,
+  endMeetingEarly,
+  getEarlyEndedMeetings
 }; 
