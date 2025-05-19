@@ -13,13 +13,17 @@ function App() {
     <Router>
       <AuthProvider>
         <div style={{ 
+          display: 'flex',
+          flexDirection: 'column',
           height: '100vh',
-          width: '100%',
-          position: 'relative',
-          overflow: 'hidden'
+          width: '100%'
         }}>
           <Header />
-          <main>
+          <main style={{ 
+            flex: 1,
+            overflow: 'auto',
+            position: 'relative'
+          }}>
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route 

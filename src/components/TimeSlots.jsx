@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 
 const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAvailabilityCheck, onBookRoom }) => {
   const [timeSlots, setTimeSlots] = useState([]);
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [selectedTimeInfo, setSelectedTimeInfo] = useState(null);
+  const timelineContainerRef = useRef(null);
+  const timelineGridRef = useRef(null);
+  const currentTimeIndicatorRef = useRef(null);
   
   // Function to check if a time slot is in the past
   const isSlotInPast = (slot, selectedDate) => {
@@ -337,29 +340,76 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
   // Get only the full hour slots for the header
   const hourSlots = timeSlots.filter(slot => slot.minute === 0);
   
-  // Set up scroll to 9am on component mount
-  useEffect(() => {
-    if (hourSlots.length > 0) {
-      // Find the 9am slot
-      const timelineContainer = document.querySelector('.timeline-container');
-      if (timelineContainer) {
-        // Calculate position to scroll to (9am is the 9th hour slot)
-        const nineAMIndex = hourSlots.findIndex(slot => slot.hour === 9);
-        if (nineAMIndex !== -1) {
-          const scrollPosition = nineAMIndex * 60; // Assuming each hour slot is 60px wide
-          timelineContainer.scrollLeft = scrollPosition;
-        }
-      }
+  // Function to create and position the current time indicator
+  const createTimeIndicator = () => {
+    if (!currentTimeIST || !timelineGridRef.current) return;
+    
+    // Create or get the time indicator
+    if (!currentTimeIndicatorRef.current) {
+      const indicator = document.createElement('div');
+      indicator.id = 'current-time-indicator';
+      indicator.style.position = 'absolute';
+      indicator.style.top = '0';
+      indicator.style.height = '100%';
+      indicator.style.width = '2px';
+      indicator.style.backgroundColor = 'red';
+      indicator.style.zIndex = '10';
+      timelineGridRef.current.appendChild(indicator);
+      currentTimeIndicatorRef.current = indicator;
     }
-  }, [hourSlots.length]);
+    
+    // Position the indicator
+    const currentHour = currentTimeIST.getHours();
+    const currentMinute = currentTimeIST.getMinutes();
+    const position = (currentHour * 60) + (currentMinute / 60 * 60);
+    currentTimeIndicatorRef.current.style.left = `${position}px`;
+  };
+  
+  // Function to scroll to center the current time
+  const scrollToCurrentTime = () => {
+    if (!currentTimeIST || !timelineContainerRef.current) return;
+    
+    // Calculate the position of the current time
+    const currentHour = currentTimeIST.getHours();
+    const currentMinute = currentTimeIST.getMinutes();
+    const scrollPosition = (currentHour * 60) + (currentMinute / 60 * 60);
+    
+    // Get the container's width
+    const containerWidth = timelineContainerRef.current.querySelector('div[style*="overflow: auto"]').clientWidth;
+    
+    // Calculate the centered position
+    const centeredPosition = Math.max(0, scrollPosition - (containerWidth / 2) + 30);
+    
+    // Scroll to the centered position
+    timelineContainerRef.current.querySelector('div[style*="overflow: auto"]').scrollLeft = centeredPosition;
+    
+    console.log(`Scrolled to position ${centeredPosition}px (current time: ${currentHour}:${currentMinute})`);
+  };
+  
+  // Set up scroll to center on current time
+  useEffect(() => {
+    if (timeSlots.length > 0 && currentTimeIST) {
+      // Use setTimeout to ensure DOM is fully rendered
+      const timer = setTimeout(() => {
+        createTimeIndicator();
+        scrollToCurrentTime();
+      }, 500);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [timeSlots.length, currentTimeIST]);
   
   return (
     <div style={{ marginTop: '16px' }}>
-      <div className="timeline-container" style={{ 
-        position: 'relative',
-        border: '1px solid #ddd',
-        overflow: 'hidden'
-      }}>
+      <div 
+        className="timeline-container" 
+        style={{ 
+          position: 'relative',
+          border: '1px solid #ddd',
+          overflow: 'hidden'
+        }}
+        ref={timelineContainerRef}
+      >
         <div style={{ 
           flexGrow: 1, 
           overflow: 'auto', // Add horizontal scrolling
@@ -388,12 +438,15 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
           </div>
           
           {/* Time slots grid */}
-          <div style={{ 
-            display: 'flex',
-            position: 'relative',
-            height: '40px',
-            minWidth: 'max-content' // Ensure content doesn't wrap
-          }}>
+          <div 
+            style={{ 
+              display: 'flex',
+              position: 'relative',
+              height: '40px',
+              minWidth: 'max-content' // Ensure content doesn't wrap
+            }}
+            ref={timelineGridRef}
+          >
             {timeSlots.map(slot => (
               <div
                 key={slot.id}

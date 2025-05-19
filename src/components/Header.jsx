@@ -33,7 +33,10 @@ const Header = () => {
     <header className="header" style={{ 
       padding: '15px 0',
       boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-      position: 'relative'
+      position: 'sticky',
+      top: 0,
+      zIndex: 100,
+      width: '100%'
     }}>
       <div className="container" style={{ 
         maxWidth: '1200px', 
