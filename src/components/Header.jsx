@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import LaundryheapLogo from '../assets/logo.jsx';
 
 const Header = () => {
   const { currentUser, logout } = useAuth();
@@ -20,9 +19,11 @@ const Header = () => {
       <div className="container">
         <div className="nav">
           <Link to="/" className="logo" style={{ color: 'white', display: 'flex', alignItems: 'center' }}>
-            <div style={{ width: '40px', height: '40px', marginRight: '12px' }}>
-              <LaundryheapLogo />
-            </div>
+            <img 
+              src="https://raw.githubusercontent.com/malluflash/picsDen/654a7ee9ba4790484b057ff0b5a6db9885f1feca/laundryheap_logo.svg" 
+              alt="Laundryheap Logo" 
+              style={{ width: '40px', height: '40px', marginRight: '12px' }} 
+            />
             <span>Meeting Rooms</span>
           </Link>
           

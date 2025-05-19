@@ -83,6 +83,11 @@ button {
   color: var(--white);
   padding: 1rem 0;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
 }
 
 .nav {
@@ -295,4 +300,37 @@ button {
     transform: translateY(0);
     opacity: 1;
   }
+}
+
+.footer {
+  background-color: var(--primary-color);
+  color: var(--white);
+  padding: 1rem 0;
+  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.1);
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+}
+
+.footer-content {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.footer-content p {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+/* Add top margin to account for fixed header */
+main {
+  margin-top: 64px; /* Adjust this value based on your header height */
+  margin-bottom: 64px; /* Adjust this value based on your footer height */
+  overflow-y: auto;
+  position: relative;
 } 
