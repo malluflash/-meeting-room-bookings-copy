@@ -112,10 +112,55 @@ const Home = () => {
     const intervalId = setInterval(() => {
       const newTimeIST = getCurrentDateIST();
       setCurrentTimeIST(newTimeIST);
+      
+      // Check if any bookings have become active
+      updateActiveBookings(newTimeIST);
     }, 60000); // 60000 ms = 1 minute
 
     return () => clearInterval(intervalId);
   }, []);
+
+  // Function to check if any bookings have become active
+  const updateActiveBookings = (currentTime) => {
+    if (!currentUser || !bookings.length) return;
+    
+    const today = currentTime;
+    const todayStr = today.toISOString().split('T')[0];
+    const selectedDateStr = selectedDate.toISOString().split('T')[0];
+    
+    if (todayStr === selectedDateStr) {
+      const currentHour = today.getHours();
+      const currentMinute = today.getMinutes();
+      const currentTimeValue = currentHour + (currentMinute / 60);
+      
+      const userActiveBookings = bookings.filter(booking => {
+        // Check if it's the current user's booking
+        if (!booking.userId || booking.userId !== currentUser.uid) return false;
+        if (booking.status === 'ended' || booking.endedEarly) return false;
+        
+        // Check if the booking is currently active (started but not ended)
+        if (!booking.startTime || !booking.endTime) return false;
+        
+        try {
+          const [startHours, startMinutes] = booking.startTime.split(':').map(Number);
+          const [endHours, endMinutes] = booking.endTime.split(':').map(Number);
+          const startTimeValue = startHours + (startMinutes / 60);
+          const endTimeValue = endHours + (endMinutes / 60);
+          
+          return currentTimeValue >= startTimeValue && currentTimeValue < endTimeValue;
+        } catch (e) {
+          console.error("Error processing active booking times:", e);
+          return false;
+        }
+      });
+      
+      // Only update if the active bookings have changed
+      if (JSON.stringify(userActiveBookings) !== JSON.stringify(myActiveBookings)) {
+        console.log("Updating active bookings - detected changes");
+        setMyActiveBookings(userActiveBookings);
+      }
+    }
+  };
 
   // Set rooms data from external file - only once
   useEffect(() => {
@@ -360,6 +405,9 @@ const Home = () => {
   useEffect(() => {
     // Initial fetch
     fetchBookingsAndNotifications();
+    
+    // Initial check for active bookings
+    updateActiveBookings(getCurrentDateIST());
 
     // Set interval to refresh early ended meetings - with rate limiting
     const intervalId = setInterval(() => {
@@ -367,7 +415,7 @@ const Home = () => {
     }, 30000); // Every 30 seconds
 
     return () => clearInterval(intervalId);
-  }, [selectedDate, currentUser]); // Only re-run when date or user changes
+  }, [selectedDate, currentUser, bookings]); // Added bookings dependency
 
   // Handle success states with separate effects to avoid unnecessary fetches
   useEffect(() => {

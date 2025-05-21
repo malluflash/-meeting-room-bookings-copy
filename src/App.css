@@ -305,6 +305,7 @@ button {
 .footer {
   background-color: var(--primary-color);
   color: var(--white);
+  height: 40px;
   padding: 1rem 0;
   box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.1);
   position: fixed;
@@ -323,14 +324,14 @@ button {
 
 .footer-content p {
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 500;
+  font-size: 0.8rem;
+  font-weight: 450;
 }
 
 /* Add top margin to account for fixed header */
 main {
-  margin-top: 64px; /* Adjust this value based on your header height */
-  margin-bottom: 64px; /* Adjust this value based on your footer height */
+  margin-top: 60px; /* Adjust this value based on your header height */
+  margin-bottom: 60px; /* Adjust this value based on your footer height */
   overflow-y: auto;
   position: relative;
 } 

@@ -5,6 +5,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
   const [timeSlots, setTimeSlots] = useState([]);
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [selectedTimeInfo, setSelectedTimeInfo] = useState(null);
+  const [hoveredSlot, setHoveredSlot] = useState(null);
   const timelineContainerRef = useRef(null);
   const timelineGridRef = useRef(null);
   const currentTimeIndicatorRef = useRef(null);
@@ -399,6 +400,25 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     }
   }, [timeSlots.length, currentTimeIST]);
   
+  // Custom tooltip styles
+  const tooltipStyle = {
+    position: 'fixed',
+    backgroundColor: 'var(--primary-color)',
+    color: 'white',
+    padding: '5px 8px',
+    borderRadius: '4px',
+    fontSize: '12px',
+    zIndex: '9999',
+    pointerEvents: 'none',
+    whiteSpace: 'nowrap',
+    maxWidth: '300px',
+    boxShadow: '0 2px 5px rgba(0,0,0,0.2)',
+    opacity: hoveredSlot ? 1 : 0,
+    visibility: hoveredSlot ? 'visible' : 'hidden',
+    top: hoveredSlot ? `${hoveredSlot.y}px` : '0',
+    left: hoveredSlot ? `${hoveredSlot.x}px` : '0',
+  };
+  
   return (
     <div style={{ marginTop: '16px' }}>
       <div 
@@ -451,6 +471,17 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
               <div
                 key={slot.id}
                 onClick={() => handleSlotClick(slot)}
+                onMouseEnter={(e) => {
+                  if (slot.bookedBy || slot.isPast) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setHoveredSlot({
+                      text: getSlotTitle(slot),
+                      x: rect.left,
+                      y: rect.bottom + window.scrollY,
+                    });
+                  }
+                }}
+                onMouseLeave={() => setHoveredSlot(null)}
                 style={{
                   flex: '0 0 30px', // Fixed width for each half-hour slot
                   width: slot.minute === 0 ? '30px' : '30px',
@@ -459,10 +490,16 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
                   cursor: slot.available ? 'pointer' : 'default',
                   borderRight: slot.minute === 30 ? '1px solid #ddd' : 'none',
                 }}
-                title={getSlotTitle(slot)}
               >
               </div>
             ))}
+            
+            {/* Custom tooltip */}
+            {hoveredSlot && (
+              <div style={tooltipStyle} className="time-slot-tooltip">
+                {hoveredSlot.text}
+              </div>
+            )}
           </div>
         </div>
       </div>
