@@ -196,7 +196,7 @@ const BookingItem = ({ booking, onCancel, onEndMeeting }) => {
           gap: '8px'
         }}>
           <FaInfoCircle />
-          <span>This is a quick booking created using the "Quick Book" button.</span>
+          <span>This is a quick booking ⚡</span>
         </div>
       )}
     </div>

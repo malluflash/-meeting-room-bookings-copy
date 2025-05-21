@@ -106,6 +106,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
   // Mark slots as unavailable based on existing bookings and past times
   useEffect(() => {
     if (timeSlots.length > 0) {
+      console.log("Updating time slots with latest bookings");
       const dateISOString = date.toISOString().split('T')[0];
       const updatedSlots = timeSlots.map(slot => {
         // First check if the slot is in the past

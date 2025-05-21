@@ -47,6 +47,13 @@ const roomData = [
   //   location: '',
   //   imageUrl: 'https://ashapuratech.online/wp-content/uploads/2022/05/test.jpg',
   //   features: []
+  // },
+  //   {
+  //   id: 'test3',
+  //   name: 'Test Meeting Room 3',
+  //   location: '',
+  //   imageUrl: 'https://ashapuratech.online/wp-content/uploads/2022/05/test.jpg',
+  //   features: []
   // }
 ];
 
