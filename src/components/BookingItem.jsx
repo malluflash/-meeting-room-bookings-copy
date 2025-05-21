@@ -23,9 +23,10 @@ const BookingItem = ({ booking, onCancel, onEndMeeting }) => {
   // 2. It has already started (can't cancel)
   // 3. It's not already ended
   // 4. It's not a "quick booking" that came from an ended meeting
-  const isQuickBookingAfterEnded = booking.isQuickBooking === true || 
-                                  (booking.purpose && 
-                                   booking.purpose.toLowerCase().includes('meeting ended early'));
+  const isQuickBookingAfterEnded = 
+    (booking.isQuickBooking === true && !booking.isRandomQuickBook) || 
+    (booking.replacesEndedMeetingId) || 
+    (booking.purpose && booking.purpose.toLowerCase().includes('meeting ended early'));
   
   const canEndEarly = booking.isActive && 
                      !booking.canCancel && 
@@ -179,6 +180,23 @@ const BookingItem = ({ booking, onCancel, onEndMeeting }) => {
         }}>
           <FaInfoCircle />
           <span>This booking was created after someone ended their meeting early.</span>
+        </div>
+      )}
+
+      {booking.isRandomQuickBook && !wasEndedEarly && (
+        <div style={{
+          marginTop: '12px',
+          padding: '8px 12px',
+          backgroundColor: '#e0f7fa',
+          borderRadius: '4px',
+          fontSize: '14px',
+          color: '#0097a7',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px'
+        }}>
+          <FaInfoCircle />
+          <span>This is a quick booking created using the "Quick Book" button.</span>
         </div>
       )}
     </div>

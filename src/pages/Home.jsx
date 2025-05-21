@@ -102,6 +102,7 @@ const Home = () => {
   const [customEndTime, setCustomEndTime] = useState('');
   const [lastFetchTime, setLastFetchTime] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [quickBookLoading, setQuickBookLoading] = useState(false);
 
   // Update current time every minute
   useEffect(() => {
@@ -777,6 +778,118 @@ const Home = () => {
     }
   };
 
+  // Handle quick booking of a random available room
+  const handleQuickBookRandomRoom = async () => {
+    try {
+      if (!currentUser) {
+        setError('Please sign in to book a room');
+        return;
+      }
+
+      setQuickBookLoading(true);
+      
+      // Get current time
+      const now = getCurrentDateIST();
+      const currentHour = now.getHours();
+      const currentMinute = now.getMinutes();
+      
+      // Round up to the nearest 30-minute slot
+      let startHour = currentHour;
+      let startMinute = currentMinute <= 30 ? 30 : 0;
+      
+      if (currentMinute > 30) {
+        startHour = (currentHour + 1) % 24;
+      }
+      
+      // Format the start time
+      const startTime = `${String(startHour).padStart(2, '0')}:${String(startMinute).padStart(2, '0')}`;
+      
+      // Calculate end time (30 minutes later)
+      let endHour = startHour;
+      let endMinute = startMinute + 30;
+      
+      if (endMinute >= 60) {
+        endHour = (endHour + 1) % 24;
+        endMinute = 0;
+      }
+      
+      // Format the end time
+      const endTime = `${String(endHour).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
+      
+      // Get today's date in ISO format
+      const today = now.toISOString().split('T')[0];
+      
+      // Find all available rooms for this time slot
+      const availableRooms = rooms.filter(room => {
+        // Check if the room is booked during this time slot
+        const isBooked = bookings.some(booking => {
+          if (booking.roomId !== room.id || booking.date !== today) return false;
+          if (booking.status === 'ended' || booking.endedEarly) return false;
+          
+          // Parse booking times
+          const [bookStartHour, bookStartMinute] = booking.startTime.split(':').map(Number);
+          const [bookEndHour, bookEndMinute] = booking.endTime.split(':').map(Number);
+          
+          const bookStartValue = bookStartHour + (bookStartMinute / 60);
+          const bookEndValue = bookEndHour + (bookEndMinute / 60);
+          
+          const slotStartValue = startHour + (startMinute / 60);
+          const slotEndValue = endHour + (endMinute / 60);
+          
+          // Check for overlap
+          const hasOverlap = (bookStartValue < slotEndValue) && (slotStartValue < bookEndValue);
+          return hasOverlap;
+        });
+        
+        return !isBooked;
+      });
+      
+      if (availableRooms.length === 0) {
+        setError('No rooms available for quick booking at this time');
+        setQuickBookLoading(false);
+        return;
+      }
+      
+      // Pick a random room from available rooms
+      const randomIndex = Math.floor(Math.random() * availableRooms.length);
+      const selectedRoom = availableRooms[randomIndex];
+      
+      // Create booking data
+      const bookingData = {
+        roomId: selectedRoom.id,
+        roomName: selectedRoom.name,
+        date: today,
+        startTime,
+        endTime,
+        purpose: 'Quick booking',
+        userId: currentUser.uid,
+        userName: currentUser.displayName,
+        userEmail: currentUser.email,
+        location: selectedRoom.location || 'Unknown location',
+        timezone: "IST",
+        createdAtIST: now.toISOString(),
+        status: 'active',
+        isQuickBooking: false,
+        isRandomQuickBook: true // Use a different flag to identify random quick bookings
+      };
+      
+      // Create the booking
+      await createBooking(bookingData);
+      
+      // Refresh bookings
+      await fetchBookingsAndNotifications();
+      
+      setBookingSuccess(true);
+      setTimeout(() => setBookingSuccess(false), 3000);
+      
+    } catch (err) {
+      console.error('Error with quick booking:', err);
+      setError(err.message || 'Failed to quick book a room. Please try again.');
+    } finally {
+      setQuickBookLoading(false);
+    }
+  };
+
   return (
     <div className="container">
       {/* Include the custom styles */}
@@ -884,10 +997,50 @@ const Home = () => {
       )}
 
       <div className="booking-container">
-        <div className="booking-header">
-          <h1>Book a room</h1>
-          <p>Book a conference room at Laundryheap office for 30 minutes or more</p>
-          <p><strong>All times are in Indian Standard Time (IST)</strong></p>
+        <div className="booking-header" style={{ 
+          display: 'flex', 
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}>
+          <div>
+            <h1>Book a room</h1>
+            <p>Book a conference room at Laundryheap office for 30 minutes or more</p>
+            <p><strong>All times are in Indian Standard Time (IST)</strong></p>
+          </div>
+          
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <button
+              onClick={handleQuickBookRandomRoom}
+              disabled={quickBookLoading}
+              className="primary-btn"
+              style={{
+                backgroundColor: 'var(--primary-color)',
+                color: 'white',
+                border: 'none',
+                padding: '14px 24px',
+                borderRadius: '6px',
+                fontWeight: '600',
+                fontSize: '16px',
+                cursor: quickBookLoading ? 'default' : 'pointer',
+                opacity: quickBookLoading ? 0.7 : 1,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <FaClock size={18} />
+              {quickBookLoading ? 'Booking...' : 'Quick Book (30 min)'}
+            </button>
+            <p style={{ 
+              fontSize: '13px', 
+              color: '#666',
+              marginTop: '8px',
+              textAlign: 'center',
+              maxWidth: '240px'
+            }}>
+              Instantly book the next available 30-minute slot in a random room
+            </p>
+          </div>
         </div>
 
         {/* Success message for ending a meeting early */}
@@ -1117,15 +1270,27 @@ const Home = () => {
           <div style={{
             backgroundColor: '#93ECE5',
             color: 'black',
-            padding: '8px 16px',
-            borderRadius: '4px',
+            padding: '12px 20px',
+            borderRadius: '8px',
             fontWeight: '500',
             display: 'flex',
             alignItems: 'center',
-            gap: '6px'
+            gap: '12px',
+            boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
+            border: '1px solid #7de2da'
           }}>
-            <span>Current Time (IST):</span>
-            <span>{formatTime(currentTimeIST)}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FaClock size={18} style={{ color: 'black' }} />
+              <span style={{ fontSize: '14px' }}>Current Time (IST):</span>
+            </div>
+            <span style={{ 
+              fontSize: '18px', 
+              fontWeight: '600',
+              color: 'black',
+              letterSpacing: '0.5px'
+            }}>
+              {formatTime(currentTimeIST)}
+            </span>
           </div>
         </div>
 
