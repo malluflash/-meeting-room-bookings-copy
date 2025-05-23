@@ -179,6 +179,7 @@ const createBooking = async (bookingData) => {
       userId: bookingData.userId || '',
       userEmail: bookingData.userEmail || '',
       userName: bookingData.userName || '',
+      userPhotoURL: bookingData.userPhotoURL || '',
       date: bookingData.date || '',
       startTime: bookingData.startTime || '',
       endTime: bookingData.endTime || '',

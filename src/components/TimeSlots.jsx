@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaUser } from 'react-icons/fa';
 
 const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAvailabilityCheck, onBookRoom }) => {
   const [timeSlots, setTimeSlots] = useState([]);
@@ -115,6 +115,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
         // Start with slot being available unless it's in the past
         let isAvailable = !isPast;
         let bookedBy = null;
+        let userPhotoURL = null;
 
         // Then check if it's booked
         if (bookings && bookings.length > 0) {
@@ -135,6 +136,14 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
             if (slotTimeValue >= startTimeValue && slotTimeValue < endTimeValue) {
               isAvailable = false;
               bookedBy = booking.userName;
+              userPhotoURL = booking.userPhotoURL;
+              
+              // Debug: Log when we find a booking with a photo URL
+              if (booking.userPhotoURL) {
+                console.log(`Found booking with photoURL for user ${booking.userName}:`, booking.userPhotoURL);
+              } else {
+                console.log(`No photoURL for booking by ${booking.userName}`);
+              }
             }
           });
         }
@@ -143,7 +152,8 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
           ...slot,
           available: isAvailable,
           isPast: isPast,
-          bookedBy: bookedBy
+          bookedBy: bookedBy,
+          userPhotoURL: userPhotoURL
         };
       });
 
@@ -406,7 +416,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     position: 'fixed',
     backgroundColor: 'var(--primary-color)',
     color: 'white',
-    padding: '5px 8px',
+    padding: '6px 10px',
     borderRadius: '4px',
     fontSize: '12px',
     zIndex: '9999',
@@ -418,6 +428,9 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     visibility: hoveredSlot ? 'visible' : 'hidden',
     top: hoveredSlot ? `${hoveredSlot.y}px` : '0',
     left: hoveredSlot ? `${hoveredSlot.x}px` : '0',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px'
   };
   
   return (
@@ -477,9 +490,15 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
                     const rect = e.currentTarget.getBoundingClientRect();
                     setHoveredSlot({
                       text: getSlotTitle(slot),
+                      photoURL: slot.userPhotoURL,
                       x: rect.left,
                       y: rect.bottom + window.scrollY,
                     });
+                    
+                    // Debug: Log when hovering over a slot with potential photo URL
+                    if (slot.userPhotoURL) {
+                      console.log("Hovering over slot with photoURL:", slot.userPhotoURL);
+                    }
                   }
                 }}
                 onMouseLeave={() => setHoveredSlot(null)}
@@ -498,6 +517,38 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
             {/* Custom tooltip */}
             {hoveredSlot && (
               <div style={tooltipStyle} className="time-slot-tooltip">
+                {hoveredSlot.photoURL ? (
+                  <img 
+                    src={hoveredSlot.photoURL} 
+                    alt="User" 
+                    style={{ 
+                      width: '20px', 
+                      height: '20px', 
+                      borderRadius: '50%',
+                      border: '1px solid rgba(255,255,255,0.5)',
+                      boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+                      objectFit: 'cover',
+                      flexShrink: 0
+                    }} 
+                    onError={(e) => {
+                      console.error("Error loading profile image:", e);
+                      e.target.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    backgroundColor: 'rgba(255,255,255,0.2)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <FaUser size={12} color="white" />
+                  </div>
+                )}
                 {hoveredSlot.text}
               </div>
             )}
