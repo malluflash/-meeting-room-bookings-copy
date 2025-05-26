@@ -334,33 +334,6 @@ const DatePickerSection = ({ selectedDate, onDateChange, currentTimeIST }) => {
             </div>
           )}
         </div>
-
-        <div style={{
-          backgroundColor: '#93ECE5',
-          color: 'black',
-          padding: '12px 20px',
-          borderRadius: '8px',
-          fontWeight: '500',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-          boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
-          border: '1px solid #7de2da',
-          flexShrink: 0
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <FaClock size={18} style={{ color: 'black' }} />
-            <span style={{ fontSize: '14px' }}>Current Time (IST):</span>
-          </div>
-          <span style={{ 
-            fontSize: '18px', 
-            fontWeight: '600',
-            color: 'black',
-            letterSpacing: '0.5px'
-          }}>
-            {formatTime(currentTimeIST)}
-          </span>
-        </div>
       </div>
     </>
   );

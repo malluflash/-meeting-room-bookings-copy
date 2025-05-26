@@ -14,6 +14,7 @@ import ActiveMeetings from '../components/bookings/ActiveMeetings';
 import RecentlyFreedRooms from '../components/notifications/RecentlyFreedRooms';
 import CustomBookingModal from '../components/notifications/CustomBookingModal';
 import StatusMessages from '../components/notifications/StatusMessages';
+import TimeZoneDisplay from '../components/TimeZoneDisplay';
 
 // Data and service imports
 import roomData from '../data/roomData';
@@ -725,6 +726,11 @@ const NewHome = () => {
   return (
     <div className="container">
       <div className="booking-container">
+        {/* Time Zones Display */}
+        <div style={{ margin: '0 0 20px 0' }}>
+          <TimeZoneDisplay />
+        </div>
+
         {/* Booking Header with Quick Book Button */}
         <BookingHeader 
           onQuickBook={handleQuickBookRandomRoom} 
