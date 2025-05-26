@@ -297,7 +297,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
       } 
       // Future booked slot
       else {
-        return '#202B93'; // Light red for future booked slots
+        return '#202B93'; // Blue for future booked slots
       }
     }
     
@@ -308,7 +308,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     
     // Selected slot
     if (selectedSlots.includes(slot.id)) {
-      return 'var(--primary-color)'; // Blue for selected slots
+      return 'var(--primary-color)'; // Primary blue for selected slots
     }
     
     // Available future slot
@@ -366,14 +366,32 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
       indicator.style.width = '2px';
       indicator.style.backgroundColor = 'red';
       indicator.style.zIndex = '10';
+      
+      // Add a dot at the top of the time indicator
+      const dot = document.createElement('div');
+      dot.style.position = 'absolute';
+      dot.style.top = '-4px';
+      dot.style.left = '-4px';
+      dot.style.width = '10px';
+      dot.style.height = '10px';
+      dot.style.borderRadius = '50%';
+      dot.style.backgroundColor = 'red';
+      indicator.appendChild(dot);
+      
       timelineGridRef.current.appendChild(indicator);
       currentTimeIndicatorRef.current = indicator;
     }
     
-    // Position the indicator
+    // Position the indicator based on current time
     const currentHour = currentTimeIST.getHours();
     const currentMinute = currentTimeIST.getMinutes();
-    const position = (currentHour * 60) + (currentMinute / 60 * 60);
+    
+    // Calculate position: each hour is 60px wide, so we need to calculate
+    // how many pixels from the start of the day
+    const hourPosition = currentHour * 60; // Each hour is 60px
+    const minutePosition = (currentMinute / 60) * 60; // Convert minutes to pixels within the hour
+    const position = hourPosition + minutePosition;
+    
     currentTimeIndicatorRef.current.style.left = `${position}px`;
   };
   
@@ -384,16 +402,23 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     // Calculate the position of the current time
     const currentHour = currentTimeIST.getHours();
     const currentMinute = currentTimeIST.getMinutes();
-    const scrollPosition = (currentHour * 60) + (currentMinute / 60 * 60);
+    
+    // Calculate position: each hour is 60px wide
+    const hourPosition = currentHour * 60; // Each hour is 60px
+    const minutePosition = (currentMinute / 60) * 60; // Convert minutes to pixels within the hour
+    const scrollPosition = hourPosition + minutePosition;
+    
+    const container = timelineContainerRef.current.querySelector('div[style*="overflow: auto"]');
+    if (!container) return;
     
     // Get the container's width
-    const containerWidth = timelineContainerRef.current.querySelector('div[style*="overflow: auto"]').clientWidth;
+    const containerWidth = container.clientWidth;
     
     // Calculate the centered position
     const centeredPosition = Math.max(0, scrollPosition - (containerWidth / 2) + 30);
     
     // Scroll to the centered position
-    timelineContainerRef.current.querySelector('div[style*="overflow: auto"]').scrollLeft = centeredPosition;
+    container.scrollLeft = centeredPosition;
     
     console.log(`Scrolled to position ${centeredPosition}px (current time: ${currentHour}:${currentMinute})`);
   };
@@ -433,6 +458,27 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     gap: '8px'
   };
   
+  // Get cell border style
+  const getCellBorderStyle = (slot) => {
+    // Selected slot - don't show borders between consecutive selected slots
+    if (selectedSlots.includes(slot.id)) {
+      // Check if next slot is also selected
+      const slotIndex = timeSlots.findIndex(s => s.id === slot.id);
+      const nextSlot = timeSlots[slotIndex + 1];
+      
+      if (nextSlot && selectedSlots.includes(nextSlot.id)) {
+        return 'none'; // No border if next slot is selected
+      }
+    }
+    
+    if (slot.minute === 0) {
+      return '1px solid #aaa'; // Stronger border for hour markers
+    } else if (slot.minute === 30) {
+      return '1px solid #ddd'; // Lighter border for half-hour markers
+    }
+    return 'none';
+  };
+  
   return (
     <div style={{ marginTop: '16px' }}>
       <div 
@@ -440,6 +486,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
         style={{ 
           position: 'relative',
           border: '1px solid #ddd',
+          borderRadius: '4px',
           overflow: 'hidden'
         }}
         ref={timelineContainerRef}
@@ -454,17 +501,20 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
             display: 'flex', 
             borderBottom: '1px solid #ddd',
             backgroundColor: 'white',
-            minWidth: 'max-content' // Ensure content doesn't wrap
+            minWidth: 'max-content', // Ensure content doesn't wrap
+            position: 'sticky',
+            top: 0,
+            zIndex: 1
           }}>
             {hourSlots.map(slot => (
               <div key={`header-${slot.id}`} style={{ 
-                flex: '0 0 60px', // Fixed width for each hour column
-                width: '60px',
+                width: '60px', // Fixed width for each hour column - MUST match the width of 2 time slots (30px * 2)
                 textAlign: 'center',
                 padding: '8px 0',
                 fontSize: '14px',
                 fontWeight: '500',
-                color: '#444'
+                color: '#444',
+                borderRight: '1px solid #eee'
               }}>
                 {slot.displayTime}
               </div>
@@ -474,10 +524,12 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
           {/* Time slots grid */}
           <div 
             style={{ 
-              display: 'flex',
+              display: 'block', // Changed from flex to block
               position: 'relative',
               height: '40px',
-              minWidth: 'max-content' // Ensure content doesn't wrap
+              minWidth: 'max-content', // Ensure content doesn't wrap
+              backgroundColor: '#f9f9f9',
+              whiteSpace: 'nowrap' // Prevent wrapping
             }}
             ref={timelineGridRef}
           >
@@ -494,23 +546,46 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
                       x: rect.left,
                       y: rect.bottom + window.scrollY,
                     });
-                    
-                    // Debug: Log when hovering over a slot with potential photo URL
-                    if (slot.userPhotoURL) {
-                      console.log("Hovering over slot with photoURL:", slot.userPhotoURL);
-                    }
                   }
                 }}
                 onMouseLeave={() => setHoveredSlot(null)}
                 style={{
-                  flex: '0 0 30px', // Fixed width for each half-hour slot
-                  width: slot.minute === 0 ? '30px' : '30px',
+                  width: '30px', // Exactly half the width of the hour header (60px / 2)
                   height: '40px',
                   backgroundColor: getCellBackgroundColor(slot),
                   cursor: slot.available ? 'pointer' : 'default',
-                  borderRight: slot.minute === 30 ? '1px solid #ddd' : 'none',
+                  borderRight: getCellBorderStyle(slot),
+                  position: 'relative',
+                  transition: 'background-color 0.2s ease',
+                  display: 'inline-block', // Use inline-block instead of flex
+                  margin: 0,
+                  padding: 0,
+                  verticalAlign: 'top' // Ensure all slots align at the top
                 }}
               >
+                {slot.bookedBy && !slot.isPast && (
+                  <div style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: '#202B93',
+                    opacity: 0.9
+                  }} />
+                )}
+                
+                {selectedSlots.includes(slot.id) && !slot.bookedBy && !slot.isPast && (
+                  <div style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: 'var(--primary-color)',
+                    opacity: 0.8
+                  }} />
+                )}
               </div>
             ))}
             
@@ -591,7 +666,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
             <button
               className="primary-btn"
               style={{
-                backgroundColor: 'var(--primary-color))',
+                backgroundColor: 'var(--primary-color)',
                 color: 'white',
                 border: 'none',
                 padding: '12px 24px',

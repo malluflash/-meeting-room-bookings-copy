@@ -46,6 +46,18 @@ function App() {
             </Routes>
           </main>
           <Footer />
+          
+          {/* Portal container for calendar */}
+          <div id="calendar-portal" style={{ 
+            position: 'absolute', 
+            top: 0, 
+            left: 0, 
+            width: '100%', 
+            height: '0', 
+            overflow: 'visible', 
+            zIndex: 9999,
+            pointerEvents: 'none'
+          }}></div>
         </div>
       </AuthProvider>
     </Router>
