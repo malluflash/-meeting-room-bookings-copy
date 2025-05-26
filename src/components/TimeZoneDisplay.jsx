@@ -85,7 +85,7 @@ const TimeZoneDisplay = () => {
             margin: '0',
             fontWeight: '500'
           }}>
-            All times are shown in local time for each region
+            All time zones for operational regions are listed below.
           </p>
         </div>
         
@@ -143,8 +143,8 @@ const TimeZoneDisplay = () => {
               transition: 'transform 0.2s, box-shadow 0.2s',
               cursor: 'default',
               justifyContent: 'space-between',
-              width: '170px',
-              maxWidth: '200px',
+              width: '200px',
+              maxWidth: '220px',
               margin: '0 auto'
             }}
             onMouseEnter={(e) => {
@@ -161,7 +161,14 @@ const TimeZoneDisplay = () => {
               fontWeight: '700',
               letterSpacing: '0.5px'
             }}>
-              {tz.name}:
+              {tz.name}
+            </span>
+            <span style={{ 
+              fontSize: '15px',
+              fontWeight: '1000',
+              letterSpacing: '0.5px'
+            }}>
+              |
             </span>
             <span style={{ 
               fontSize: '17px', 

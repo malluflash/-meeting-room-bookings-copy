@@ -22,6 +22,19 @@ import { getBookings, createBooking, getEarlyEndedMeetings, endMeetingEarly } fr
 
 const NewHome = () => {
   const { currentUser } = useAuth();
+  
+  // Helper function to convert date to IST date string (YYYY-MM-DD)
+  const getISTDateString = (date) => {
+    const istDate = new Date(date);
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const utcTime = istDate.getTime() + (istDate.getTimezoneOffset() * 60 * 1000);
+    const istTime = new Date(utcTime + istOffset);
+    const year = istTime.getFullYear();
+    const month = String(istTime.getMonth() + 1).padStart(2, '0');
+    const day = String(istTime.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  
   const [rooms, setRooms] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [myActiveBookings, setMyActiveBookings] = useState([]);
@@ -63,8 +76,9 @@ const NewHome = () => {
     if (!currentUser || !bookings.length) return;
     
     const today = currentTime;
-    const todayStr = today.toISOString().split('T')[0];
-    const selectedDateStr = selectedDate.toISOString().split('T')[0];
+    // Use IST date string instead of UTC-based toISOString
+    const todayStr = getISTDateString(today);
+    const selectedDateStr = getISTDateString(selectedDate);
     
     if (todayStr === selectedDateStr) {
       const currentHour = today.getHours();
@@ -94,7 +108,6 @@ const NewHome = () => {
       
       // Only update if the active bookings have changed
       if (JSON.stringify(userActiveBookings) !== JSON.stringify(myActiveBookings)) {
-        console.log("Updating active bookings - detected changes");
         setMyActiveBookings(userActiveBookings);
       }
     }
@@ -106,30 +119,28 @@ const NewHome = () => {
   }, []);
 
   // Create a memoized fetchBookingsAndNotifications function that doesn't change on every render
-  const fetchBookingsAndNotifications = async (preserveNewBookings = false) => {
+  const fetchBookingsAndNotifications = async (preserveNewBookings = false, force = false, dateOverride = null) => {
+    const dateToUse = dateOverride || selectedDate;
+    
     // Prevent multiple simultaneous fetches
     if (isRefreshing) {
-      console.log("Skipping fetch - already in progress");
       return;
     }
 
-    // Implement throttling - don't fetch more often than every 10 seconds
+    // Implement throttling - don't fetch more often than every 10 seconds (unless forced)
     const now = Date.now();
-    if (now - lastFetchTime < 10000) {
-      console.log(`Skipping fetch - last fetch was ${now - lastFetchTime}ms ago`);
+    if (!force && now - lastFetchTime < 10000) {
       return;
     }
 
     try {
       setIsRefreshing(true);
       setLastFetchTime(now);
-      console.log("Fetching bookings and notifications for date:", selectedDate);
 
       // Fetch regular bookings
       let fetchedBookings = [];
       try {
-        fetchedBookings = await getBookings(selectedDate);
-        console.log(`Successfully fetched ${fetchedBookings.length} bookings`);
+        fetchedBookings = await getBookings(dateToUse);
       } catch (bookingsError) {
         console.error('Error fetching bookings:', bookingsError);
         setError('Failed to load bookings. Please try again.');
@@ -148,7 +159,6 @@ const NewHome = () => {
         
         // If we have any new bookings, add them to the fetched bookings
         if (newlyAddedBookings.length > 0) {
-          console.log(`Preserving ${newlyAddedBookings.length} newly added bookings`);
           fetchedBookings = [...fetchedBookings, ...newlyAddedBookings];
         }
       }
@@ -159,7 +169,7 @@ const NewHome = () => {
       updateActiveBookings(getCurrentDateIST());
 
       // Fetch early ended meetings for today only
-      if (selectedDate.toDateString() === getCurrentDateIST().toDateString()) {
+      if (dateToUse.toDateString() === getCurrentDateIST().toDateString()) {
         let endedMeetings = [];
         try {
           // Pass the current user ID to filter out meetings they ended
@@ -291,8 +301,8 @@ const NewHome = () => {
 
   // Fetch bookings for selected date and early ended meetings
   useEffect(() => {
-    // Initial fetch
-    fetchBookingsAndNotifications();
+    // Force immediate fetch when date or user changes
+    fetchBookingsAndNotifications(false, true);
     
     // Initial check for active bookings
     updateActiveBookings(getCurrentDateIST());
@@ -303,7 +313,7 @@ const NewHome = () => {
     }, 30000); // Every 30 seconds
 
     return () => clearInterval(intervalId);
-  }, [selectedDate, currentUser, bookings]); // Added bookings dependency
+  }, [selectedDate, currentUser]); // Removed bookings dependency to prevent infinite loop
 
   // Handle success states with separate effects to avoid unnecessary fetches
   useEffect(() => {
@@ -313,18 +323,17 @@ const NewHome = () => {
   }, [bookingSuccess, endMeetingSuccess]);
 
   const handleDateChange = (date) => {
-    console.log("Date changed to:", date);
     setSelectedDate(date);
+    // Force immediate fetch for the new date - pass the date directly
+    fetchBookingsAndNotifications(false, true, date);
   };
 
   // Handle booking a room
   const handleBookRoom = async (bookingData) => {
     try {
       setLoading(true);
-      console.log("Creating booking with data:", bookingData);
 
       const roomLocation = rooms.find(room => room.id === bookingData.roomId)?.location || 'Unknown location';
-      console.log("Room location:", roomLocation);
 
       const booking = {
         ...bookingData,
@@ -337,11 +346,8 @@ const NewHome = () => {
         createdAtIST: getCurrentDateIST().toISOString()
       };
 
-      console.log("Final booking data to be saved:", booking);
-
       // Save booking to Firestore
       const bookingId = await createBooking(booking);
-      console.log("Booking created with ID:", bookingId);
 
       // Immediately update the bookings state to reflect the new booking
       const newBooking = {
@@ -382,7 +388,7 @@ const NewHome = () => {
       const bookingData = {
         roomId: earlyEndedMeeting.roomId,
         roomName: earlyEndedMeeting.roomName || rooms.find(r => r.id === earlyEndedMeeting.roomId)?.name,
-        date: currentDate.toISOString().split('T')[0],
+        date: getISTDateString(currentDate),
         startTime,
         endTime,
         purpose: `Quick booking after ${earlyEndedMeeting.userName}'s meeting ended early`,
@@ -463,7 +469,7 @@ const NewHome = () => {
       const bookingData = {
         roomId: selectedMeeting.roomId,
         roomName: selectedMeeting.roomName || rooms.find(r => r.id === selectedMeeting.roomId)?.name,
-        date: currentDate.toISOString().split('T')[0],
+        date: getISTDateString(currentDate),
         startTime,
         endTime: customEndTime,
         purpose: `Custom booking after ${selectedMeeting.userName}'s meeting ended early`,
@@ -493,14 +499,14 @@ const NewHome = () => {
         const originalEndValue = originalEndParts[0] + (originalEndParts[1] / 60);
 
         if (endTimeValue > originalEndValue) {
-          const todayBookings = bookings.filter(b =>
-            b.date === currentDate.toISOString().split('T')[0] &&
+          const conflictingBookings = bookings.filter(b => 
             b.roomId === selectedMeeting.roomId &&
+            b.date === getISTDateString(currentDate) &&
             b.status !== 'ended' &&
             !b.endedEarly
           );
 
-          const hasConflict = todayBookings.some(booking => {
+          const hasConflict = conflictingBookings.some(booking => {
             const [bookStartHour, bookStartMinute] = booking.startTime.split(':').map(Number);
             const bookStartValue = bookStartHour + (bookStartMinute / 60);
             return bookStartValue >= originalEndValue && bookStartValue < endTimeValue;
@@ -625,8 +631,8 @@ const NewHome = () => {
       // Format the end time
       const endTime = `${String(endHour).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
       
-      // Get today's date in ISO format
-      const today = now.toISOString().split('T')[0];
+      // Get today's date in IST format
+      const today = getISTDateString(now);
       
       // Find all available rooms for this time slot
       const availableRooms = rooms.filter(room => {

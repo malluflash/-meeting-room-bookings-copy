@@ -73,16 +73,24 @@ const getRooms = async () => {
 
 const getBookings = async (date) => {
   try {
-    // Format date to YYYY-MM-DD string for querying
-    const dateStr = date.toISOString().split('T')[0];
-    console.log("Getting bookings for date:", dateStr);
+    // Format date to YYYY-MM-DD string for querying using IST timezone
+    const getISTDateString = (date) => {
+      const istDate = new Date(date);
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const utcTime = istDate.getTime() + (istDate.getTimezoneOffset() * 60 * 1000);
+      const istTime = new Date(utcTime + istOffset);
+      const year = istTime.getFullYear();
+      const month = String(istTime.getMonth() + 1).padStart(2, '0');
+      const day = String(istTime.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    
+    const dateStr = getISTDateString(date);
     
     const bookingsCollection = collection(db, 'bookings');
     const bookingsQuery = query(bookingsCollection, where('date', '==', dateStr));
     
-    console.log("Executing Firestore query for bookings");
     const bookingsSnapshot = await getDocs(bookingsQuery);
-    console.log(`Retrieved ${bookingsSnapshot.docs.length} bookings from Firestore`);
     
     const bookingsList = bookingsSnapshot.docs.map(doc => {
       try {
@@ -138,7 +146,6 @@ const getBookings = async (date) => {
       }
     });
     
-    console.log(`Processed ${processedBookings.length} bookings`);
     return processedBookings;
   } catch (error) {
     console.error('Error getting bookings: ', error);
@@ -320,8 +327,19 @@ const cancelBooking = async (bookingId, currentUserId) => {
 // Modified to filter out meetings ended by the current user
 const getEarlyEndedMeetings = async (date, currentUserId) => {
   try {
-    // Format date to YYYY-MM-DD string for querying
-    const dateStr = date.toISOString().split('T')[0];
+    // Format date to YYYY-MM-DD string for querying using IST timezone
+    const getISTDateString = (date) => {
+      const istDate = new Date(date);
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const utcTime = istDate.getTime() + (istDate.getTimezoneOffset() * 60 * 1000);
+      const istTime = new Date(utcTime + istOffset);
+      const year = istTime.getFullYear();
+      const month = String(istTime.getMonth() + 1).padStart(2, '0');
+      const day = String(istTime.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    
+    const dateStr = getISTDateString(date);
     console.log("Getting early ended meetings for date:", dateStr);
     
     // 1. Get all early ended meetings

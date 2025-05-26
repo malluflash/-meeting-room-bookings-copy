@@ -286,7 +286,9 @@ const DatePickerSection = ({ selectedDate, onDateChange, currentTimeIST }) => {
                           key={i} 
                           onClick={() => {
                             if (!isPast && isCurrentMonth) {
-                              handleDateChange(new Date(currentDate));
+                              // Create date in local timezone to avoid timezone shifts
+                              const localDate = new Date(currentYear, currentMonth, currentDate.getDate());
+                              handleDateChange(localDate);
                             }
                           }}
                           style={{

@@ -10,6 +10,24 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
   const timelineGridRef = useRef(null);
   const currentTimeIndicatorRef = useRef(null);
   
+  // Function to convert date to IST date string (YYYY-MM-DD)
+  const getISTDateString = (date) => {
+    // Create a new date object to avoid mutating the original
+    const istDate = new Date(date);
+    
+    // Add IST offset (UTC + 5:30)
+    const istOffset = 5.5 * 60 * 60 * 1000; // 5.5 hours in milliseconds
+    const utcTime = istDate.getTime() + (istDate.getTimezoneOffset() * 60 * 1000);
+    const istTime = new Date(utcTime + istOffset);
+    
+    // Format as YYYY-MM-DD
+    const year = istTime.getFullYear();
+    const month = String(istTime.getMonth() + 1).padStart(2, '0');
+    const day = String(istTime.getDate()).padStart(2, '0');
+    
+    return `${year}-${month}-${day}`;
+  };
+  
   // Function to check if a time slot is in the past
   const isSlotInPast = (slot, selectedDate) => {
     // Get current date and time in IST
@@ -53,7 +71,6 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
   
   // Generate time slots for a full day with half-hour intervals
   useEffect(() => {
-    console.log("Generating time slots");
     const slots = [];
     
     // Generate hourly slots for a full day (0-23 hours)
@@ -99,15 +116,14 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
       }
     }
     
-    console.log(`Generated ${slots.length} time slots`);
     setTimeSlots(slots);
   }, []);
   
   // Mark slots as unavailable based on existing bookings and past times
   useEffect(() => {
     if (timeSlots.length > 0) {
-      console.log("Updating time slots with latest bookings");
-      const dateISOString = date.toISOString().split('T')[0];
+      const dateISOString = getISTDateString(date);
+      
       const updatedSlots = timeSlots.map(slot => {
         // First check if the slot is in the past
         const isPast = isSlotInPast(slot, date);
@@ -119,9 +135,10 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
 
         // Then check if it's booked
         if (bookings && bookings.length > 0) {
-          const relevantBookings = bookings.filter(booking => 
-            booking.roomId === roomId && booking.date === dateISOString
-          );
+          const relevantBookings = bookings.filter(booking => {
+            const matches = booking.roomId === roomId && booking.date === dateISOString;
+            return matches;
+          });
 
           relevantBookings.forEach(booking => {
             const startHour = parseInt(booking.startTime.split(':')[0]);
@@ -137,13 +154,6 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
               isAvailable = false;
               bookedBy = booking.userName;
               userPhotoURL = booking.userPhotoURL;
-              
-              // Debug: Log when we find a booking with a photo URL
-              if (booking.userPhotoURL) {
-                console.log(`Found booking with photoURL for user ${booking.userName}:`, booking.userPhotoURL);
-              } else {
-                console.log(`No photoURL for booking by ${booking.userName}`);
-              }
             }
           });
         }
@@ -267,8 +277,6 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
         endTime: endFormatted,
         durationMinutes: durationMinutes
       });
-      
-      console.log("Selected time range:", { startTime, endTime: formattedEndTime });
       
       onSlotSelect({ 
         startTime: startTime,
@@ -419,8 +427,6 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
     
     // Scroll to the centered position
     container.scrollLeft = centeredPosition;
-    
-    console.log(`Scrolled to position ${centeredPosition}px (current time: ${currentHour}:${currentMinute})`);
   };
   
   // Set up scroll to center on current time

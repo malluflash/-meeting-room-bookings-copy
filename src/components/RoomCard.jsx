@@ -10,6 +10,18 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   const [hasAvailableSlots, setHasAvailableSlots] = useState(false);
   const [bookingError, setBookingError] = useState(null);
   
+  // Helper function to convert date to IST date string (YYYY-MM-DD)
+  const getISTDateString = (date) => {
+    const istDate = new Date(date);
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const utcTime = istDate.getTime() + (istDate.getTimezoneOffset() * 60 * 1000);
+    const istTime = new Date(utcTime + istOffset);
+    const year = istTime.getFullYear();
+    const month = String(istTime.getMonth() + 1).padStart(2, '0');
+    const day = String(istTime.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  
   // Check if the date is April 21, 2025 for special handling
   const isApril212025 = 
     date.getFullYear() === 2025 && 
@@ -48,7 +60,7 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
       onBookRoom({
         roomId: room.id,
         roomName: room.name,
-        date: date.toISOString().split('T')[0],
+        date: getISTDateString(date),
         startTime: selectedTime.startTime,
         endTime: selectedTime.endTime,
         purpose: bookingPurpose,
@@ -68,7 +80,7 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   const checkTimeConflict = (latestBookings, timeSlot) => {
     // Filter bookings for this room and date
     const relevantBookings = latestBookings.filter(b => 
-      b.roomId === room.id && b.date === date.toISOString().split('T')[0]
+      b.roomId === room.id && b.date === getISTDateString(date)
     );
     
     if (relevantBookings.length === 0) return { hasConflict: false };
@@ -113,9 +125,13 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   const handleSlotsAvailability = (hasAvailable) => {
     // For April 21, 2025, always make slots available
     if (isApril212025) {
-      setHasAvailableSlots(true);
+      if (hasAvailableSlots !== true) {
+        setHasAvailableSlots(true);
+      }
     } else {
-      setHasAvailableSlots(hasAvailable);
+      if (hasAvailableSlots !== hasAvailable) {
+        setHasAvailableSlots(hasAvailable);
+      }
     }
   };
   
@@ -137,7 +153,7 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   // Filter bookings for the current date and room
   // For April 21, 2025, we still want to show existing bookings
   const filteredBookings = bookings.filter(b => 
-    b.roomId === room.id && b.date === date.toISOString().split('T')[0]
+    b.roomId === room.id && b.date === getISTDateString(date)
   );
   
   return (
