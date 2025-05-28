@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 
 const TimeZoneDisplay = () => {
   const [times, setTimes] = useState({});
+  const [currentTime, setCurrentTime] = useState('');
 
   // Time zone offsets in minutes
   const timeZones = [
@@ -23,6 +24,14 @@ const TimeZoneDisplay = () => {
     const updateTimes = () => {
       const now = new Date();
       const utcTime = now.getTime() + (now.getTimezoneOffset() * 60000);
+      
+      // Update current local time
+      const localHours = now.getHours();
+      const localMinutes = now.getMinutes();
+      const localAmpm = localHours >= 12 ? 'PM' : 'AM';
+      const localFormattedHours = localHours % 12 || 12;
+      const localFormattedMinutes = localMinutes < 10 ? `0${localMinutes}` : localMinutes;
+      setCurrentTime(`${localFormattedHours}:${localFormattedMinutes} ${localAmpm}`);
       
       const newTimes = {};
       
@@ -49,137 +58,124 @@ const TimeZoneDisplay = () => {
     return () => clearInterval(intervalId);
   }, []);
 
-  // Filter out India time from the display grid
-  const displayTimeZones = timeZones.filter(tz => tz.id !== 'IND');
+  // Filter out India time from scrolling zones
+  const scrollingTimeZones = timeZones.filter(tz => tz.id !== 'IND');
 
   return (
     <div style={{
-      background: 'linear-gradient(135deg, #f8fdff 0%, #e6f7ff 100%)',
-      borderRadius: '16px',
-      padding: '20px 25px',
-      boxShadow: '0 6px 18px rgba(0, 0, 0, 0.08)',
-      border: '1px solid #e0f0ff'
+      width: '100%',
+      height: '40px',
+      backgroundColor: '#f8f9fa',
+      borderTop: '1px solid #e9ecef',
+      borderBottom: '1px solid #e9ecef',
+      display: 'flex',
+      alignItems: 'center',
+      position: 'relative',
+      overflow: 'hidden'
     }}>
-      <div style={{ 
-        margin: '0 0 20px 0',
-        padding: '0 0 15px 0',
-        borderBottom: '2px solid #4aa3df',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        flexWrap: 'wrap'
-      }}>
-        <div>
-          <h2 style={{ 
-            fontSize: '22px', 
-            fontWeight: '700',
-            margin: '0 0 5px 0',
-            color: '#2c3e50',
-            letterSpacing: '0.5px'
-          }}>
-            World Clock
-          </h2>
-          <p style={{
-            fontSize: '14px',
-            color: '#5d7b93',
-            margin: '0',
-            fontWeight: '500'
-          }}>
-            All time zones for operational regions are listed below.
-          </p>
-        </div>
-        
-        {/* India Time Display */}
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-end',
-        }}>
-          <div style={{
-            fontSize: '14px',
-            fontWeight: '600',
-            color: '#2c3e50',
-            marginBottom: '3px'
-          }}>
-            India Time (IST)
-          </div>
-          <div style={{
-            background: 'linear-gradient(145deg, #c8ffa6 0%, #50c600 100%)',
-            color: '#000000',
-            padding: '6px 14px',
-            borderRadius: '8px',
-            fontWeight: '700',
-            fontSize: '20px',
-            letterSpacing: '0.5px',
-            boxShadow: '0 2px 5px rgba(0, 0, 0, 0.1)',
-            border: '1px solid #50c600'
-          }}>
-            {times['IND'] || '--:-- --'}
-          </div>
-        </div>
-      </div>
-
-      <div style={{ 
-        display: 'grid',
-        gridTemplateColumns: 'repeat(5, 1fr)',
-        gap: '16px',
-        width: '100%'
-      }}>
+      <style>
+        {`
+          @keyframes marquee {
+            0% {
+              transform: translateX(0);
+            }
+            100% {
+              transform: translateX(-33.33%);
+            }
+          }
+          .marquee-content {
+            animation: marquee 60s linear infinite;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            width: fit-content;
+          }
+          .marquee-content:hover {
+            animation-play-state: paused;
+          }
+          .marquee-set {
+            display: flex;
+            align-items: center;
+            gap: 40px;
+            padding-right: 40px;
+          }
+        `}
+      </style>
       
-        {displayTimeZones.map(tz => (
-          <div 
-            key={tz.id}
-            style={{
-              background: 'linear-gradient(145deg, #a0f2ec 0%, #7ad4cd 100%)',
-              color: '#0d5c55',
-              padding: '12px 18px',
-              borderRadius: '10px',
-              fontWeight: '500',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              boxShadow: '0 3px 6px rgba(0, 0, 0, 0.06)',
-              border: '1px solid #7fcbc4',
-              transition: 'transform 0.2s, box-shadow 0.2s',
-              cursor: 'default',
-              justifyContent: 'space-between',
-              width: '200px',
-              maxWidth: '220px',
-              margin: '0 auto'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-2px)';
-              e.currentTarget.style.boxShadow = '0 5px 10px rgba(0, 0, 0, 0.1)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 3px 6px rgba(0, 0, 0, 0.06)';
-            }}
-          >
-            <span style={{ 
-              fontSize: '15px',
-              fontWeight: '700',
-              letterSpacing: '0.5px'
-            }}>
-              {tz.name}
+      {/* Fixed time boxes on the left */}
+      <div style={{
+        position: 'absolute',
+        left: '20px',
+        zIndex: 10,
+        backgroundColor: '#f8f9fa',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '20px'
+      }}>
+        {/* Current Time Label */}
+        <span style={{
+          fontSize: '14px',
+          fontWeight: '700',
+          color: '#6c757d',
+          borderRight: '1px solid #dee2e6',
+          paddingRight: '20px'
+        }}>
+          CURRENT TIME
+        </span>
+
+        {/* IND Time */}
+        <span style={{
+          fontSize: '14px',
+          fontWeight: '600',
+          color: '#2fccc0',
+          borderRight: '1px solid #dee2e6',
+          paddingRight: '20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px'
+        }}>
+          <span style={{ color: '#000000' }}>
+            {timeZones[0].name}
             </span>
-            <span style={{ 
-              fontSize: '15px',
-              fontWeight: '1000',
-              letterSpacing: '0.5px'
-            }}>
-              |
-            </span>
-            <span style={{ 
-              fontSize: '17px', 
-              fontWeight: '700',
-              color: '#0b4a45',
-              letterSpacing: '0.5px'
-            }}>
-              {times[tz.id] || '--:-- --'}
-            </span>
-          </div>
-        ))}
+            <span style={{ color: '#50c600' }}>
+             {times[timeZones[0].id] || '--:-- --'}
+             </span>
+        </span>
+      </div>
+      
+      {/* Scrolling content */}
+      <div style={{
+        marginLeft: '220px',
+        width: 'calc(100% - 220px)',
+        overflow: 'hidden'
+      }}>
+        <div className="marquee-content">
+          {/* Create exactly three copies for seamless loop */}
+          {[1, 2, 3].map((setIndex) => (
+            <div key={setIndex} className="marquee-set">
+              {scrollingTimeZones.map((tz, index) => (
+                <React.Fragment key={`set-${setIndex}-${tz.id}`}>
+                  <span style={{
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#6c757d',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}>
+                    <span style={{ fontWeight: '600', color: '#000000' }}>
+                      {tz.name}
+                    </span>
+                    <span style={{ color: '#2fccc0' }}>
+                      {times[tz.id] || '--:-- --'}
+                    </span>
+                  </span>
+                  <span style={{ color: '#dee2e6', fontSize: '14px', fontWeight: '300', marginLeft: '20px', marginRight: '20px' }}>|</span>
+                </React.Fragment>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
