@@ -62,7 +62,11 @@ const RecentlyFreedRooms = ({
               {meeting.roomName} is now available!
             </p>
             <p style={{ margin: '0', fontSize: '14px', color: '#585C62' }}> {/* Dark Gray */}
-              {meeting.userName} ended their meeting early. Available until {formatTime(new Date(`2000-01-01T${meeting.endTime}`))}
+              {meeting.userName} ended their meeting early. 
+              {meeting.releasedSlotStartTime ? 
+                ` Slots available from ${formatTime(new Date(`2000-01-01T${meeting.releasedSlotStartTime}`))} until ${formatTime(new Date(`2000-01-01T${meeting.endTime}`))}` :
+                ` Available until ${formatTime(new Date(`2000-01-01T${meeting.endTime}`))}`
+              }
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>

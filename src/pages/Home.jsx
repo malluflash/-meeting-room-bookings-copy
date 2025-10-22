@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import RoomCard from '../components/RoomCard';
 
@@ -11,14 +11,14 @@ import { debounce } from '../utils/helpers';
 import BookingHeader from '../components/home/BookingHeader';
 import DatePickerSection from '../components/home/DatePickerSection';
 import ActiveMeetings from '../components/bookings/ActiveMeetings';
-import RecentlyFreedRooms from '../components/notifications/RecentlyFreedRooms';
-import CustomBookingModal from '../components/notifications/CustomBookingModal';
+// Removed in-app notifications; using desktop notifications instead
 import StatusMessages from '../components/notifications/StatusMessages';
 import TimeZoneDisplay from '../components/TimeZoneDisplay';
 
 // Data and service imports
 import roomData from '../data/roomData';
-import { getBookings, createBooking, getEarlyEndedMeetings, endMeetingEarly } from '../services/firebase';
+import { db, getBookings, createBooking, getEarlyEndedMeetings, endMeetingEarly, getArchivedBookings } from '../services/firebase';
+import { collection, query as fsQuery, where, onSnapshot } from 'firebase/firestore';
 
 const NewHome = () => {
   const { currentUser } = useAuth();
@@ -45,14 +45,12 @@ const NewHome = () => {
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [endMeetingSuccess, setEndMeetingSuccess] = useState(false);
   const [earlyEndedMeetings, setEarlyEndedMeetings] = useState([]);
-  const [showAllNotifications, setShowAllNotifications] = useState(false);
-  const [selectedMeeting, setSelectedMeeting] = useState(null);
-  const [showCustomBookingModal, setShowCustomBookingModal] = useState(false);
-  const [customEndTime, setCustomEndTime] = useState('');
+  // In-app notification UI removed; keep state for detection and desktop notifications only
   const [lastFetchTime, setLastFetchTime] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [quickBookLoading, setQuickBookLoading] = useState(false);
   const [quickBookDetails, setQuickBookDetails] = useState(null);
+  const [archivedBookings, setArchivedBookings] = useState([]);
 
   // Update current time every minute
   useEffect(() => {
@@ -168,16 +166,19 @@ const NewHome = () => {
       // Filter out the current user's active bookings for today
       updateActiveBookings(getCurrentDateIST());
 
-      // Fetch early ended meetings for today only
+      // Fetch early ended meetings for today only (used for desktop notifications)
       if (dateToUse.toDateString() === getCurrentDateIST().toDateString()) {
         let endedMeetings = [];
+        let archivedBookingsForToday = [];
         try {
           // Pass the current user ID to filter out meetings they ended
           const currentUserId = currentUser ? currentUser.uid : null;
           endedMeetings = await getEarlyEndedMeetings(getCurrentDateIST(), currentUserId);
+          archivedBookingsForToday = await getArchivedBookings(dateToUse);
         } catch (endedMeetingsError) {
           console.error('Error fetching early ended meetings:', endedMeetingsError);
           setEarlyEndedMeetings([]);
+          setArchivedBookings([]);
           setError(null);
           setIsRefreshing(false);
           return;
@@ -199,15 +200,20 @@ const NewHome = () => {
 
             if (!isRecent) return;
 
+            // Keep all ended meetings (even if ended within 20 minutes) for notifications
+
             // Check if the room has been booked AFTER the meeting ended
             const currentTime = getCurrentDateIST();
             const currentTimeValue = currentTime.getHours() + (currentTime.getMinutes() / 60);
-            const [endHours, endMinutes] = meeting.endTime.split(':').map(Number);
+            
+            // Use the released slot start time if available, otherwise fall back to original end time
+            const timeToCheck = meeting.releasedSlotStartTime || meeting.endTime;
+            const [endHours, endMinutes] = timeToCheck.split(':').map(Number);
             const endTimeValue = endHours + (endMinutes / 60);
 
             if (currentTimeValue >= endTimeValue) return;
 
-            // Check if this room has an active booking that started AFTER this meeting ended
+            // Check if this room has an active booking that started AFTER the released slot start time
             const hasBookingAfterEnding = fetchedBookings.some(booking => {
               if (!booking || !booking.roomId || !booking.startTime || !booking.endTime) return false;
               if (booking.roomId !== meeting.roomId) return false;
@@ -224,8 +230,10 @@ const NewHome = () => {
                   return false;
                 }
 
-                const meetingEndedAt = meeting.endedAt.toDate();
-                const meetingEndTimestamp = meetingEndedAt.getTime();
+                // Use released slot start time for conflict checking
+                const releasedSlotStartTime = meeting.releasedSlotStartTime || meeting.endTime;
+                const [releasedStartHours, releasedStartMinutes] = releasedSlotStartTime.split(':').map(Number);
+                const releasedStartValue = releasedStartHours + (releasedStartMinutes / 60);
 
                 // Convert booking start time to timestamp for the current day
                 const bookingDate = new Date(booking.date);
@@ -237,7 +245,8 @@ const NewHome = () => {
                   bookStartMinutes
                 ).getTime();
 
-                return isCurrentlyActive && bookingStartTimestamp >= meetingEndTimestamp;
+                // Check if booking starts at or after the released slot start time
+                return isCurrentlyActive && bookStartValue >= releasedStartValue;
               } catch (e) {
                 console.error("Error comparing booking times:", e);
                 return false;
@@ -268,22 +277,16 @@ const NewHome = () => {
             console.error("Error sorting ended meetings:", sortError);
           }
 
-          const currentIds = new Set(earlyEndedMeetings.map(m => m.id));
-          const newIds = new Set(availableMeetings.map(m => m.id));
-
-          const needsUpdate =
-            currentIds.size !== newIds.size ||
-            availableMeetings.some(m => !currentIds.has(m.id)) ||
-            earlyEndedMeetings.some(m => !newIds.has(m.id));
-
-          if (needsUpdate) {
-            setEarlyEndedMeetings(availableMeetings);
-          }
+          setEarlyEndedMeetings(availableMeetings);
+          
+          // Set archived bookings for today
+          setArchivedBookings(archivedBookingsForToday);
         } catch (processingError) {
           console.error("Error processing ended meetings:", processingError);
         }
       } else {
         setEarlyEndedMeetings([]);
+        setArchivedBookings([]);
       }
 
       setError(null);
@@ -314,6 +317,31 @@ const NewHome = () => {
 
     return () => clearInterval(intervalId);
   }, [selectedDate, currentUser]); // Removed bookings dependency to prevent infinite loop
+
+  // Realtime bookings listener for the selected date to reflect released slots immediately
+  useEffect(() => {
+    if (!selectedDate) return;
+    const dateStr = getISTDateString(selectedDate);
+    const bookingsCol = collection(db, 'bookings');
+    const q = fsQuery(bookingsCol, where('date', '==', dateStr));
+
+    const unsub = onSnapshot(q, (snapshot) => {
+      try {
+        const liveBookings = snapshot.docs.map(doc => {
+          const data = doc.data();
+          return { id: doc.id, ...data };
+        });
+        setBookings(liveBookings);
+        updateActiveBookings(getCurrentDateIST());
+      } catch (e) {
+        console.error('Error processing live bookings snapshot:', e);
+      }
+    }, (err) => {
+      console.error('Realtime bookings listener error:', err);
+    });
+
+    return () => unsub();
+  }, [selectedDate]);
 
   // Handle success states with separate effects to avoid unnecessary fetches
   useEffect(() => {
@@ -379,9 +407,10 @@ const NewHome = () => {
 
       // Calculate time slots for booking
       const currentDate = getCurrentDateIST();
-      const hours = currentDate.getHours().toString().padStart(2, '0');
-      const minutes = currentDate.getMinutes().toString().padStart(2, '0');
-      const startTime = `${hours}:${minutes}`;
+      
+      // Use the released slot start time if available, otherwise use current time
+      const startTime = earlyEndedMeeting.releasedSlotStartTime || 
+        `${currentDate.getHours().toString().padStart(2, '0')}:${currentDate.getMinutes().toString().padStart(2, '0')}`;
       const endTime = earlyEndedMeeting.originalEndTime || earlyEndedMeeting.endTime;
       const roomLocation = rooms.find(room => room.id === earlyEndedMeeting.roomId)?.location || 'Unknown location';
 
@@ -434,128 +463,38 @@ const NewHome = () => {
     }
   };
 
-  // Show modal for custom booking duration
-  const showCustomBookingOptions = (meeting) => {
-    setSelectedMeeting(meeting);
-    // Set default custom end time to the original end time
-    setCustomEndTime(meeting.endTime);
-    setShowCustomBookingModal(true);
-  };
-
-  // Handle custom booking with potentially longer duration
-  const handleCustomBookRoom = async () => {
-    if (!selectedMeeting || !customEndTime) return;
-
-    try {
-      setLoading(true);
-
-      // Calculate time slots for booking
-      const currentDate = getCurrentDateIST();
-      const hours = currentDate.getHours().toString().padStart(2, '0');
-      const minutes = currentDate.getMinutes().toString().padStart(2, '0');
-      const startTime = `${hours}:${minutes}`;
-      const roomLocation = rooms.find(room => room.id === selectedMeeting.roomId)?.location || 'Unknown location';
-
-      // Check if the custom end time is valid
-      const [startHour, startMinute] = startTime.split(':').map(Number);
-      const [endHour, endMinute] = customEndTime.split(':').map(Number);
-      const startTimeValue = startHour + (startMinute / 60);
-      const endTimeValue = endHour + (endMinute / 60);
-
-      if (endTimeValue <= startTimeValue) {
-        throw new Error('End time must be after start time');
-      }
-
-      const bookingData = {
-        roomId: selectedMeeting.roomId,
-        roomName: selectedMeeting.roomName || rooms.find(r => r.id === selectedMeeting.roomId)?.name,
-        date: getISTDateString(currentDate),
-        startTime,
-        endTime: customEndTime,
-        purpose: `Custom booking after ${selectedMeeting.userName}'s meeting ended early`,
-        userId: currentUser.uid,
-        userName: currentUser.displayName,
-        userEmail: currentUser.email,
-        userPhotoURL: currentUser.photoURL,
-        location: roomLocation,
-        timezone: "IST",
-        createdAtIST: currentDate.toISOString(),
-        status: 'active',
-        isQuickBooking: true,
-        isCustomDuration: true,
-        replacesEndedMeetingId: selectedMeeting.id,
-        prevMeetingEndedBy: selectedMeeting.endedBy
-      };
-
-      // Check if the meeting is still available
-      const stillAvailable = earlyEndedMeetings.some(m => m.id === selectedMeeting.id);
-      if (!stillAvailable) {
-        throw new Error('This room has already been booked by someone else.');
-      }
-
-      // Check for conflicts if extending beyond original time
-      if (customEndTime !== selectedMeeting.endTime) {
-        const originalEndParts = selectedMeeting.endTime.split(':').map(Number);
-        const originalEndValue = originalEndParts[0] + (originalEndParts[1] / 60);
-
-        if (endTimeValue > originalEndValue) {
-          const conflictingBookings = bookings.filter(b => 
-            b.roomId === selectedMeeting.roomId &&
-            b.date === getISTDateString(currentDate) &&
-            b.status !== 'ended' &&
-            !b.endedEarly
-          );
-
-          const hasConflict = conflictingBookings.some(booking => {
-            const [bookStartHour, bookStartMinute] = booking.startTime.split(':').map(Number);
-            const bookStartValue = bookStartHour + (bookStartMinute / 60);
-            return bookStartValue >= originalEndValue && bookStartValue < endTimeValue;
-          });
-
-          if (hasConflict) {
-            throw new Error('Cannot extend booking - there is another booking after the original end time');
-          }
-        }
-      }
-
-      const bookingId = await createBooking(bookingData);
-
-      // Update bookings directly
-      const newBooking = { id: bookingId, ...bookingData };
-      setBookings(prevBookings => [...prevBookings, newBooking]);
-
-      // Remove notification
-      setEarlyEndedMeetings(prev => prev.filter(m => m.roomId !== selectedMeeting.roomId));
-
-      // Close modal
-      setShowCustomBookingModal(false);
-      setSelectedMeeting(null);
-
-      // Refresh data
-      await fetchBookingsAndNotifications(true);
-
-      setBookingSuccess(true);
-      setTimeout(() => setBookingSuccess(false), 3000);
-      setError(null);
-    } catch (err) {
-      console.error('Error with custom booking:', err);
-      setError(err.message || 'Failed to book room. Please try again.');
-    } finally {
-      setLoading(false);
+  // Desktop notifications: request permission once
+  const notificationPermissionRequested = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission === 'default' && !notificationPermissionRequested.current) {
+      Notification.requestPermission().finally(() => {
+        notificationPermissionRequested.current = true;
+      });
     }
-  };
+  }, []);
 
-  // Close the custom booking modal
-  const closeCustomBookingModal = () => {
-    setShowCustomBookingModal(false);
-    setSelectedMeeting(null);
-    setCustomEndTime('');
-  };
+  // Desktop notifications: notify on newly available early-ended meetings
+  const prevEndedIdsRef = useRef(new Set());
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
 
-  // Toggle showing all notifications
-  const toggleNotifications = () => {
-    setShowAllNotifications(prev => !prev);
-  };
+    const newIdsSet = new Set(earlyEndedMeetings.map(m => m.id));
+    earlyEndedMeetings.forEach(m => {
+      if (!prevEndedIdsRef.current.has(m.id)) {
+        const title = `Room freed: ${m.roomName || 'Meeting room'}`;
+        const body = `Available from ${m.releasedSlotStartTime || m.endTime} until ${m.originalEndTime || m.endTime}`;
+        try {
+          const n = new Notification(title, { body });
+          n.onclick = () => {
+            window.focus();
+          };
+        } catch (_) {}
+      }
+    });
+    prevEndedIdsRef.current = newIdsSet;
+  }, [earlyEndedMeetings]);
 
   // Handle ending a meeting early
   const handleEndMeeting = async (bookingId) => {
@@ -569,16 +508,14 @@ const NewHome = () => {
 
       setLoading(true);
 
-      await endMeetingEarly(bookingId, currentUser.uid);
+      const updatedBookingData = await endMeetingEarly(bookingId, currentUser.uid);
 
       // Remove the booking from active bookings
       setMyActiveBookings(prev => prev.filter(b => b.id !== bookingId));
 
-      // Update the all bookings list
+      // Update the all bookings list with the complete updated data
       setBookings(prev =>
-        prev.map(b => b.id === bookingId ?
-          { ...b, endedEarly: true, status: 'ended', endedBy: currentUser.uid } : b
-        )
+        prev.map(b => b.id === bookingId ? updatedBookingData : b)
       );
 
       setEndMeetingSuccess(true);
@@ -757,14 +694,7 @@ const NewHome = () => {
           onEndMeeting={handleEndMeeting} 
         />
 
-        {/* Recently Freed Rooms Notifications */}
-        <RecentlyFreedRooms 
-          earlyEndedMeetings={earlyEndedMeetings}
-          showAllNotifications={showAllNotifications}
-          onToggleNotifications={toggleNotifications}
-          onQuickBook={handleQuickBookRoom}
-          onCustomizeBooking={showCustomBookingOptions}
-        />
+        {/* In-app ended-meeting notifications removed in favor of desktop notifications */}
 
         {/* Date Picker and Current Time */}
         <DatePickerSection 
@@ -789,6 +719,7 @@ const NewHome = () => {
                   currentTimeIST={currentTimeIST}
                   bookings={bookings}
                   onBookRoom={handleBookRoom}
+                  archivedBookings={archivedBookings}
                 />
               ))
             ) : (
@@ -800,16 +731,7 @@ const NewHome = () => {
         )}
       </div>
 
-      {/* Custom Booking Modal */}
-      {showCustomBookingModal && (
-        <CustomBookingModal 
-          selectedMeeting={selectedMeeting}
-          customEndTime={customEndTime}
-          onEndTimeChange={setCustomEndTime}
-          onClose={closeCustomBookingModal}
-          onBook={handleCustomBookRoom}
-        />
-      )}
+      {/* Custom booking modal removed with in-app notifications */}
     </div>
   );
 };

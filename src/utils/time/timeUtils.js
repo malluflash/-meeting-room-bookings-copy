@@ -33,4 +33,58 @@ export const formatTime = (date) => {
   const formattedHours = hours % 12 || 12;
   const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
   return `${formattedHours}:${formattedMinutes} ${ampm}`;
+};
+
+// Calculate the next closest slot start time based on current time
+// Slots are 30-minute intervals starting at :00 and :30 of each hour
+// Includes a 5-minute buffer after the meeting ends
+export const getNextClosestSlotStart = (currentTime) => {
+  const hour = currentTime.getHours();
+  const minute = currentTime.getMinutes();
+  
+  // Add 5 minutes to the current time for the buffer
+  let adjustedMinute = minute + 5;
+  let adjustedHour = hour;
+  
+  // Handle minute overflow
+  if (adjustedMinute >= 60) {
+    adjustedHour = hour + 1;
+    adjustedMinute = adjustedMinute - 60;
+  }
+  
+  // If we're in the first half of the adjusted hour (0-29 minutes), next slot starts at :30
+  if (adjustedMinute < 30) {
+    return `${adjustedHour}:30`;
+  }
+  
+  // If we're in the second half of the adjusted hour (30-59 minutes), next slot starts at the next hour :00
+  const nextHour = adjustedHour + 1;
+  return `${nextHour}:00`;
+};
+
+// Calculate the next closest slot start time from a time string (HH:MM format)
+// Includes a 5-minute buffer after the meeting ends
+export const getNextClosestSlotStartFromString = (timeString) => {
+  const [hourStr, minuteStr] = timeString.split(':');
+  const hour = parseInt(hourStr);
+  const minute = parseInt(minuteStr || 0);
+  
+  // Add 5 minutes to the current time for the buffer
+  let adjustedMinute = minute + 5;
+  let adjustedHour = hour;
+  
+  // Handle minute overflow
+  if (adjustedMinute >= 60) {
+    adjustedHour = hour + 1;
+    adjustedMinute = adjustedMinute - 60;
+  }
+  
+  // If we're in the first half of the adjusted hour (0-29 minutes), next slot starts at :30
+  if (adjustedMinute < 30) {
+    return `${adjustedHour}:30`;
+  }
+  
+  // If we're in the second half of the adjusted hour (30-59 minutes), next slot starts at the next hour :00
+  const nextHour = adjustedHour + 1;
+  return `${nextHour}:00`;
 }; 

@@ -57,14 +57,6 @@ const BookingItem = ({ booking, onCancel, onEndMeeting }) => {
             <button 
               className="primary-btn"
               onClick={() => onEndMeeting(booking.id)}
-              style={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '4px',
-                padding: '6px 12px',
-                fontSize: '14px',
-                backgroundColor: '#1E88E5'
-              }}
               title="End this meeting early"
             >
               <FaStopCircle size={14} />
@@ -75,15 +67,6 @@ const BookingItem = ({ booking, onCancel, onEndMeeting }) => {
             className={booking.canCancel ? "danger-btn" : "secondary-btn"}
             onClick={() => onCancel(booking.id)}
             disabled={!booking.canCancel}
-            style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '4px',
-              padding: '6px 12px',
-              fontSize: '14px',
-              opacity: booking.canCancel ? 1 : 0.6,
-              cursor: booking.canCancel ? 'pointer' : 'not-allowed'
-            }}
             title={!booking.canCancel ? "Cannot cancel bookings that have already started" : "Cancel this booking"}
           >
             <FaTrash size={14} />
@@ -110,7 +93,11 @@ const BookingItem = ({ booking, onCancel, onEndMeeting }) => {
           <FaClock color="var(--primary-color)" />
           <span>
             {formatDate(booking.date)} • {formatTime(booking.startTime)} - {formatTime(booking.endTime)}
-            {wasEndedEarly && booking.actualEndTime && ` (ended early at ${formatTime(booking.actualEndTime)})`}
+            {wasEndedEarly && booking.actualEndTime && (
+              booking.releasedSlotStartTime ? 
+                ` (ended early at ${formatTime(booking.actualEndTime)}, slots released from ${formatTime(booking.releasedSlotStartTime)})` :
+                ` (ended early at ${formatTime(booking.actualEndTime)})`
+            )}
           </span>
         </div>
       </div>

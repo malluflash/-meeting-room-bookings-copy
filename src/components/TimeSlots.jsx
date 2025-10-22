@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { FaChevronLeft, FaChevronRight, FaUser } from 'react-icons/fa';
 
-const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAvailabilityCheck, onBookRoom }) => {
+const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAvailabilityCheck, onBookRoom, archivedBookings = [] }) => {
   const [timeSlots, setTimeSlots] = useState([]);
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [selectedTimeInfo, setSelectedTimeInfo] = useState(null);
@@ -133,7 +134,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
         let bookedBy = null;
         let userPhotoURL = null;
 
-        // Then check if it's booked
+        // Then check if it's booked (from active bookings)
         if (bookings && bookings.length > 0) {
           const relevantBookings = bookings.filter(booking => {
             const matches = booking.roomId === roomId && booking.date === dateISOString;
@@ -150,10 +151,38 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
             const startTimeValue = startHour + (startMinute / 60);
             const endTimeValue = endHour + (endMinute / 60);
 
+            // For active bookings, block the entire time range
             if (slotTimeValue >= startTimeValue && slotTimeValue < endTimeValue) {
               isAvailable = false;
               bookedBy = booking.userName;
               userPhotoURL = booking.userPhotoURL;
+            }
+          });
+        }
+
+        // Check archived bookings for today to handle pseudo-blocking until releasedSlotStartTime
+        if (archivedBookings && archivedBookings.length > 0) {
+          const relevantArchivedBookings = archivedBookings.filter(booking => {
+            const matches = booking.roomId === roomId && booking.date === dateISOString && booking.endedEarly;
+            return matches;
+          });
+
+          relevantArchivedBookings.forEach(booking => {
+            const startHour = parseInt(booking.startTime.split(':')[0]);
+            const startMinute = parseInt(booking.startTime.split(':')[1]) || 0;
+            const slotTimeValue = slot.hour + (slot.minute / 60);
+            const startTimeValue = startHour + (startMinute / 60);
+
+            // Only block slots before the released time
+            if (booking.releasedSlotStartTime) {
+              const [releasedHour, releasedMinute] = booking.releasedSlotStartTime.split(':').map(Number);
+              const releasedTimeValue = releasedHour + (releasedMinute / 60);
+              
+              if (slotTimeValue >= startTimeValue && slotTimeValue < releasedTimeValue) {
+                isAvailable = false;
+                bookedBy = booking.userName;
+                userPhotoURL = booking.userPhotoURL;
+              }
             }
           });
         }
@@ -177,7 +206,7 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
 
       setTimeSlots(updatedSlots);
     }
-  }, [bookings, roomId, date, timeSlots.length, currentTimeIST, onAvailabilityCheck]);
+  }, [bookings, archivedBookings, roomId, date, timeSlots.length, currentTimeIST, onAvailabilityCheck]);
   
   const parseTimeId = (timeId) => {
     const [hour, minute] = timeId.split(':').map(num => parseInt(num));
@@ -550,9 +579,18 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
                       text: getSlotTitle(slot),
                       photoURL: slot.userPhotoURL,
                       x: rect.left,
-                      y: rect.bottom + window.scrollY,
+                      y: rect.bottom,
                     });
                   }
+                }}
+                onMouseMove={(e) => {
+                  if (!hoveredSlot) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setHoveredSlot(prev => prev ? {
+                    ...prev,
+                    x: rect.left,
+                    y: rect.bottom
+                  } : prev);
                 }}
                 onMouseLeave={() => setHoveredSlot(null)}
                 style={{
@@ -595,43 +633,46 @@ const TimeSlots = ({ bookings, roomId, date, currentTimeIST, onSlotSelect, onAva
               </div>
             ))}
             
-            {/* Custom tooltip */}
-            {hoveredSlot && (
-              <div style={tooltipStyle} className="time-slot-tooltip">
-                {hoveredSlot.photoURL ? (
-                  <img 
-                    src={hoveredSlot.photoURL} 
-                    alt="User" 
-                    style={{ 
-                      width: '20px', 
-                      height: '20px', 
+            {/* Custom tooltip rendered via portal to escape clipping/transform contexts */}
+            {hoveredSlot && createPortal(
+              (
+                <div style={tooltipStyle} className="time-slot-tooltip">
+                  {hoveredSlot.photoURL ? (
+                    <img 
+                      src={hoveredSlot.photoURL} 
+                      alt="User" 
+                      style={{ 
+                        width: '20px', 
+                        height: '20px', 
+                        borderRadius: '50%',
+                        border: '1px solid rgba(255,255,255,0.5)',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+                        objectFit: 'cover',
+                        flexShrink: 0
+                      }} 
+                      onError={(e) => {
+                        console.error("Error loading profile image:", e);
+                        e.target.style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <div style={{
+                      width: '20px',
+                      height: '20px',
                       borderRadius: '50%',
-                      border: '1px solid rgba(255,255,255,0.5)',
-                      boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
-                      objectFit: 'cover',
+                      backgroundColor: 'rgba(255,255,255,0.2)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       flexShrink: 0
-                    }} 
-                    onError={(e) => {
-                      console.error("Error loading profile image:", e);
-                      e.target.style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <div style={{
-                    width: '20px',
-                    height: '20px',
-                    borderRadius: '50%',
-                    backgroundColor: 'rgba(255,255,255,0.2)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0
-                  }}>
-                    <FaUser size={12} color="white" />
-                  </div>
-                )}
-                {hoveredSlot.text}
-              </div>
+                    }}>
+                      <FaUser size={12} color="white" />
+                    </div>
+                  )}
+                  {hoveredSlot.text}
+                </div>
+              ),
+              document.body
             )}
           </div>
         </div>

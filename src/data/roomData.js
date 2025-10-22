@@ -33,14 +33,14 @@ const roomData = [
       { type: FEATURE_TYPES.TV, value: 'TV' },
       { type: FEATURE_TYPES.WHITEBOARD, value: 'Whiteboard' }
     ]
-  }
+  },
   // {
   //   id: 'test1',
   //   name: 'Test Meeting Room 1',
   //   location: '',
   //   imageUrl: 'https://ashapuratech.online/wp-content/uploads/2022/05/test.jpg',
   //   features: []
-  // },
+  // }
   // {
   //   id: 'test2',
   //   name: 'Test Meeting Room 2',

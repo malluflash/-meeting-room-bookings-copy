@@ -284,10 +284,7 @@ const MyBookings = () => {
       // Update local state to refresh the bookings
       const updatedBooking = { 
         ...booking, 
-        endedEarly: true,
-        status: 'ended',
-        endedBy: currentUser.uid,
-        actualEndTime: updatedBookingData.actualEndTime
+        ...updatedBookingData
       };
       
       setBookings(prevBookings => 
@@ -392,17 +389,8 @@ const MyBookings = () => {
         }}>
           <h2 style={{ margin: 0 }}>{showPastBookings ? 'Past Bookings' : 'Active Bookings'}</h2>
           <button 
+            className="primary-btn"
             onClick={togglePastBookings}
-            style={{
-              padding: '10px 20px',
-              backgroundColor: 'var(--primary-color)',
-              color: 'white',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontWeight: '500',
-              boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)'
-            }}
           >
             {showPastBookings ? 'Show Active Bookings' : 'Show Past Bookings'}
           </button>

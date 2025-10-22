@@ -8,6 +8,12 @@ service cloud.firestore {
              request.auth.token.email.matches('.*@laundryheap.com$');
     }
     
+    // Check if the user is an admin
+    function isAdmin() {
+      return isLaundryheapUser() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    }
+    
     // Allow read access to room data for authenticated users
     match /rooms/{roomId} {
       allow read: if isLaundryheapUser();
@@ -15,15 +21,31 @@ service cloud.firestore {
     }
     
     // Allow users to read all bookings but only create/delete/update their own
+    // Admins can update/delete any booking
     match /bookings/{bookingId} {
       allow read: if isLaundryheapUser();
       allow create: if isLaundryheapUser() && 
                      request.resource.data.userId == request.auth.uid &&
                      request.resource.data.userEmail == request.auth.token.email;
       allow delete: if isLaundryheapUser() && 
-                     resource.data.userId == request.auth.uid;
-      allow update: if isLaundryheapUser() && 
-                     resource.data.userId == request.auth.uid;
+                     (resource.data.userId == request.auth.uid || isAdmin());
+      // Users may update their own bookings but cannot change identity fields.
+      // Only admins may modify ownership or core scheduling fields.
+      allow update: if isLaundryheapUser() && (
+                     // Admin can update anything
+                     isAdmin() ||
+                     // Owner may update but must keep identity and core fields unchanged
+                     (
+                       resource.data.userId == request.auth.uid &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.userEmail == resource.data.userEmail &&
+                       // Prevent non-admin edits to schedule/room identifiers
+                       request.resource.data.roomId == resource.data.roomId &&
+                       request.resource.data.date == resource.data.date &&
+                       request.resource.data.startTime == resource.data.startTime &&
+                       request.resource.data.endTime == resource.data.endTime
+                     )
+                   );
     }
     
     // Add rules for cancellations collection
@@ -32,10 +54,31 @@ service cloud.firestore {
       allow create: if isLaundryheapUser();
     }
     
-    // User profiles
+    // Add rules for archived_bookings collection
+    match /archived_bookings/{bookingId} {
+      allow read: if isLaundryheapUser();
+      allow create: if isLaundryheapUser() && 
+                     request.resource.data.userId == request.auth.uid &&
+                     request.resource.data.userEmail == request.auth.token.email;
+      allow update: if isAdmin(); // Only admins can modify archived bookings
+      allow delete: if isAdmin(); // Only admins can delete archived bookings
+    }
+    
+    // User profiles - admins can read all, users can only read/write their own
     match /users/{userId} {
       allow read: if isLaundryheapUser();
-      allow write: if isLaundryheapUser() && userId == request.auth.uid;
+      // Users can write their own document; admins can write any
+      allow write: if isLaundryheapUser() && (userId == request.auth.uid || isAdmin());
+      // Updates: prevent non-admin privilege escalation and email spoofing
+      allow update: if isLaundryheapUser() && (
+                     isAdmin() || (
+                       userId == request.auth.uid &&
+                       // Non-admins cannot change isAdmin
+                       request.resource.data.isAdmin == resource.data.isAdmin &&
+                       // Email must match the authenticated token
+                       request.resource.data.email == request.auth.token.email
+                     )
+                   );
     }
   }
 }

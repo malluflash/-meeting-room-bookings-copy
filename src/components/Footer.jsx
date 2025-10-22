@@ -7,7 +7,14 @@ const Footer = () => {
     <footer className="footer">
       <div className="container">
         <div className="footer-content">
-          <p>© {currentYear} Laundryheap · Made in-house by HK · v1.4.0</p>
+          <div className="footer-info">
+            <p>© {currentYear} Laundryheap · Made in-house by HK · v1.4.0</p>
+          </div>
+          <div className="footer-links">
+            <div className="footer-heart">
+              Made with <span className="heart">❤️</span> for better meetings
+            </div>
+          </div>
         </div>
       </div>
     </footer>

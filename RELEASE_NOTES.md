@@ -1,5 +1,20 @@
 # What's New in Our Meeting Room Booking System
 
+## May 20, 2025 Update
+
+### New Features
+- **Quick Book Button**: Instantly book available rooms with a single click for impromptu meetings
+- **Enhanced Time Slot Display**: Redesigned time slot visualization with clearer availability indicators
+- **Smart Tooltips**: The tooltip on hover to identify the booked user now loads faster!
+- **Current time Display**: The current time display now have more time zones for different regional team people can check their local times. This is useful for peole depending on third party websites to check local times.
+- **UI Refinements**: 
+  - Modernized booking interface with improved contrast and readability
+  - Streamlined room selection process
+
+### Improvements
+- **Time Slot Interaction**: More intuitive time slot selection with visual feedback
+- **Accessibility Updates**: Enhanced keyboard navigation and screen reader support
+
 ## May 19, 2025 Update
 
 ### New Features

@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
-import { FaUsers, FaTv, FaVideo, FaChalkboard } from 'react-icons/fa';
+import { FaUsers, FaTv, FaVideo, FaChalkboard, FaMapMarkerAlt, FaClock, FaCheckCircle } from 'react-icons/fa';
 import TimeSlots from './TimeSlots.jsx';
 import { FEATURE_TYPES } from '../types/roomTypes.js';
 import { getBookings } from '../services/firebase';
 
-const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
+const RoomCard = ({ room, date, currentTimeIST, bookings, freedSlots, onBookRoom, archivedBookings = [] }) => {
   const [selectedTime, setSelectedTime] = useState(null);
   const [bookingPurpose, setBookingPurpose] = useState('');
   const [hasAvailableSlots, setHasAvailableSlots] = useState(false);
   const [bookingError, setBookingError] = useState(null);
+  const [availabilityStatus, setAvailabilityStatus] = useState('checking');
   
   // Helper function to convert date to IST date string (YYYY-MM-DD)
   const getISTDateString = (date) => {
@@ -28,12 +29,90 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
     date.getMonth() === 3 && // April is month 3 (0-indexed)
     date.getDate() === 21;
   
-  // For April 21, 2025, force hasAvailableSlots to true
-  useEffect(() => {
-    if (isApril212025) {
-      setHasAvailableSlots(true);
+  // Simplified availability calculation - only Available or In Use
+  const calculateAvailabilityStatus = () => {
+    const currentDate = new Date();
+    const selectedDate = new Date(date);
+    const currentTime = new Date(currentTimeIST);
+    
+    // Set dates to midnight for comparison
+    const today = new Date(currentDate);
+    today.setHours(0, 0, 0, 0);
+    const targetDate = new Date(selectedDate);
+    targetDate.setHours(0, 0, 0, 0);
+    
+    // If date is in the past, show as available (for booking purposes)
+    if (targetDate < today) {
+      return {
+        status: 'available',
+        message: 'Available',
+        icon: FaCheckCircle,
+        className: 'available-badge'
+      };
     }
-  }, [isApril212025, date]);
+    
+    // Filter bookings for this room and date
+    const filteredBookings = bookings.filter(b => 
+      b.roomId === room.id && b.date === getISTDateString(date)
+    );
+    
+    // Check if room is currently in use
+    const now = new Date(currentTime);
+    const currentHour = now.getHours();
+    const currentMinute = now.getMinutes();
+    const currentTimeDecimal = currentHour + (currentMinute / 60);
+    
+    // Check if any booking is currently active
+    const activeBooking = filteredBookings.find(booking => {
+      if (booking.status === 'ended' || booking.endedEarly) return false;
+      
+      const startHour = parseInt(booking.startTime.split(':')[0]);
+      const startMinute = parseInt(booking.startTime.split(':')[1]) || 0;
+      const endHour = parseInt(booking.endTime.split(':')[0]);
+      const endMinute = parseInt(booking.endTime.split(':')[1]) || 0;
+      
+      const startTimeDecimal = startHour + (startMinute / 60);
+      const endTimeDecimal = endHour + (endMinute / 60);
+      
+      return currentTimeDecimal >= startTimeDecimal && currentTimeDecimal < endTimeDecimal;
+    });
+    
+    if (activeBooking) {
+      return {
+        status: 'occupied',
+        message: 'In Use',
+        icon: FaClock,
+        className: 'occupied-badge'
+      };
+    }
+    
+    // If not currently in use, show as available
+    return {
+      status: 'available',
+      message: 'Available',
+      icon: FaCheckCircle,
+      className: 'available-badge'
+    };
+  };
+  
+  // Update availability status when bookings or date changes
+  useEffect(() => {
+    const availability = calculateAvailabilityStatus();
+    setAvailabilityStatus(availability);
+    
+    // For April 21, 2025, force availability
+    if (isApril212025) {
+      setAvailabilityStatus({
+        status: 'available',
+        message: 'Available',
+        icon: FaCheckCircle,
+        className: 'available-badge'
+      });
+      setHasAvailableSlots(true);
+    } else {
+      setHasAvailableSlots(availability.status === 'available');
+    }
+  }, [bookings, date, currentTimeIST, isApril212025]);
   
   const handleTimeSelect = (timeRange) => {
     setSelectedTime(timeRange);
@@ -78,9 +157,12 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
   
   // Function to check if there's a time conflict with existing bookings
   const checkTimeConflict = (latestBookings, timeSlot) => {
-    // Filter bookings for this room and date
+    // Filter bookings for this room and date, excluding ended meetings
     const relevantBookings = latestBookings.filter(b => 
-      b.roomId === room.id && b.date === getISTDateString(date)
+      b.roomId === room.id && 
+      b.date === getISTDateString(date) &&
+      b.status !== 'ended' && 
+      !b.endedEarly
     );
     
     if (relevantBookings.length === 0) return { hasConflict: false };
@@ -156,71 +238,48 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
     b.roomId === room.id && b.date === getISTDateString(date)
   );
   
+  // Get the current availability status
+  const currentAvailability = typeof availabilityStatus === 'object' ? availabilityStatus : {
+    status: 'checking',
+    message: 'Checking...',
+    icon: FaClock,
+    className: 'checking-badge'
+  };
+  
+  const StatusIcon = currentAvailability.icon;
+  
   return (
-    <div style={{
-      border: '1px solid #e0e0e0',
-      borderRadius: '8px',
-      overflow: 'hidden',
-      backgroundColor: 'white',
-      marginBottom: '16px'
-    }}>
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        padding: '16px'
-      }}>
-        <div style={{
-          minWidth: '200px',
-          height: '120px',
-          marginRight: '16px'
-        }}>
+    <div className="room-card fade-in">
+      <div className="room-card-content">
+        <div className="room-image-container">
           <img 
             src={room.imageUrl} 
             alt={room.name} 
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              borderRadius: '4px'
-            }}
+            className="room-image"
           />
+          <div className="room-image-overlay">
+            <div className="availability-indicator">
+              <span className={currentAvailability.className}>
+                <StatusIcon />
+                {currentAvailability.message}
+              </span>
+            </div>
+          </div>
         </div>
         
-        <div style={{ flex: 1 }}>
-          <h3 style={{ 
-            fontSize: '18px',
-            fontWeight: '600',
-            margin: '0 0 4px 0'
-          }}>{room.name}</h3>
+        <div className="room-details">
+          <div className="room-header">
+            <h3 className="room-name">{room.name}</h3>
+            <div className="room-location">
+              <FaMapMarkerAlt />
+              <span>{room.location}</span>
+            </div>
+          </div>
           
-          <p style={{ 
-            fontSize: '14px',
-            color: '#666',
-            margin: '0 0 12px 0'
-          }}>{room.location}</p>
-          
-          <div style={{ 
-            display: 'flex',
-            gap: '16px',
-            margin: '0 0 12px 0'
-          }}>
+          <div className="room-features">
             {room.features.map((feature, index) => (
-              <div key={index} style={{ 
-                display: 'flex',
-                alignItems: 'center',
-                fontSize: '14px',
-                color: '#444'
-              }}>
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '20px',
-                  marginRight: '4px',
-                  color: '#666'
-                }}>
-                  {getFeatureIcon(feature)}
-                </span>
+              <div key={index} className="feature">
+                {getFeatureIcon(feature)}
                 <span>{feature.value}</span>
               </div>
             ))}
@@ -236,22 +295,20 @@ const RoomCard = ({ room, date, currentTimeIST, bookings, onBookRoom }) => {
         onSlotSelect={handleTimeSelect}
         onAvailabilityCheck={handleSlotsAvailability}
         onBookRoom={handleBookRoom}
+        freedSlots={freedSlots}
+        archivedBookings={archivedBookings}
       />
       
       {bookingError && (
-        <div style={{
-          backgroundColor: '#ffebee',
-          color: '#d32f2f',
-          padding: '8px 16px',
-          margin: '0 16px 16px',
-          borderRadius: '4px',
-          fontSize: '14px'
-        }}>
-          {bookingError}
+        <div className="booking-error-message fade-in">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>
+          </svg>
+          <span>{bookingError}</span>
         </div>
       )}
     </div>
   );
 };
 
-export default RoomCard; 
+export default RoomCard;

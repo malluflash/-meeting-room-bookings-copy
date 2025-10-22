@@ -70,6 +70,11 @@ const ActiveMeetings = ({ myActiveBookings, onEndMeeting }) => {
               <FaClock color="#2FCCC0" /> {/* Mint Green */}
               <span>
                 {formatDate(booking.date)} • {formatTimeString(booking.startTime)} - {formatTimeString(booking.endTime)}
+                {booking.releasedSlotStartTime && (
+                  <span style={{ fontSize: '12px', color: '#666', fontStyle: 'italic' }}>
+                    {' '}(slots will be released from {formatTimeString(booking.releasedSlotStartTime)})
+                  </span>
+                )}
               </span>
             </div>
           </div>
