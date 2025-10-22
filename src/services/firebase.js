@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, collection, doc, setDoc, getDoc, getDocs, deleteDoc, query, where, updateDoc } from 'firebase/firestore';
+import { ADMIN_EMAILS } from '../config/adminConfig.js';
 
 
 const firebaseConfig = {
@@ -728,7 +729,6 @@ const updateAdminAccess = async (email, isAdmin) => {
 // Initialize admin users for existing users
 const initializeAdminUsers = async () => {
   try {
-    const { ADMIN_EMAILS } = await import('../config/adminConfig.js');
     
     const usersCollection = collection(db, 'users');
     const usersSnapshot = await getDocs(usersCollection);

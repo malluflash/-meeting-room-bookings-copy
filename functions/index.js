@@ -1,3 +1,4 @@
+/* eslint-env node */
 /**
  * Import function triggers from their respective submodules:
  *
