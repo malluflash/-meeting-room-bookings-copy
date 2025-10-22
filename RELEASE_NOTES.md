@@ -1,5 +1,19 @@
 # What's New in Our Meeting Room Booking System
 
+## October 22, 2025 Update
+
+### Bug Fixes
+- **Double Booking Prevention**: Fixed critical issue that allowed duplicate bookings for the same time slot
+- **Meeting End Logic**: Improved the logic for ending meetings early to prevent scheduling conflicts
+- **Enhanced Conflict Detection**: Better validation to ensure no overlapping bookings can be created
+
+### UI/UX Improvements
+- **Fixed Layout**: Header and footer now stay fixed on screen while main content scrolls independently
+  - **Better Navigation**: Always-visible header and footer for improved user experience
+  - **Responsive Design**: Optimized for both desktop and mobile devices
+- **Refreshed Interface**: Updated visual design with improved styling and user interactions
+- **Smoother Experience**: Enhanced overall user experience with better layout and navigation
+
 ## May 20, 2025 Update
 
 ### New Features
